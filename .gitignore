@@ -1,0 +1,14 @@
+# ── Virtual Environments ──
+.venv-rti-mitra/
+
+# ── Environment Files (NEVER commit secrets) ──
+backend/app/.env
+backend/.env.fly
+
+# ── Node.js ──
+frontend/node_modules/
+frontend/.next/
+
+
+keys
+admin-login.txt

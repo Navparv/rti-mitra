@@ -1,0 +1,381 @@
+"""
+SQLAlchemy ORM models for RTI Mitra.
+"""
+
+import uuid
+from datetime import datetime
+from sqlalchemy import (
+    Column, String, Text, DateTime, Enum, Float,
+    ForeignKey, Boolean, Integer, JSON
+)
+from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.orm import relationship
+from app.models.database import Base
+import enum
+
+
+# ── Enums ──
+
+class ApplicationStatus(str, enum.Enum):
+    DRAFT = "draft"
+    GENERATED = "generated"
+    PAYMENT_PENDING = "payment_pending"
+    PAID = "paid"
+    PRINTING = "printing"
+    DISPATCHED = "dispatched"
+    IN_TRANSIT = "in_transit"
+    DELIVERED = "delivered"
+    RESPONSE_RECEIVED = "response_received"
+    APPEAL_FILED = "appeal_filed"
+    CLOSED = "closed"
+
+
+class PaymentStatus(str, enum.Enum):
+    PENDING = "pending"
+    SUCCESS = "success"
+    FAILED = "failed"
+    REFUNDED = "refunded"
+
+
+class ServiceTier(str, enum.Enum):
+    DIGITAL = "digital"           # ₹49  — PDF + PIO lookup
+    FULL_SERVICE = "full_service"  # ₹199 — Print + Stamp + Post
+    ENTERPRISE = "enterprise"      # ₹1499/mo — Bulk dashboard
+
+
+class Language(str, enum.Enum):
+    ENGLISH = "English"
+    HINDI = "Hindi"
+    MARATHI = "Marathi"
+
+
+# ── Models ──
+
+class User(Base):
+    __tablename__ = "users"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    full_name = Column(String(255), nullable=False)
+    email = Column(String(255), unique=True, index=True, nullable=True)
+    phone = Column(String(20), unique=True, index=True, nullable=True)
+    address = Column(Text, nullable=True)
+    state = Column(String(100), nullable=True)
+    district = Column(String(100), nullable=True)
+    is_active = Column(Boolean, default=True)
+    is_admin = Column(Boolean, default=False, nullable=False)
+
+    # Google OAuth fields
+    google_id = Column(String(255), unique=True, index=True, nullable=True)
+    picture_url = Column(String(500), nullable=True)
+    auth_provider = Column(String(50), default="local")  # "google" | "local"
+
+    # Signature (base64 data URI stored directly for MVP; S3 in production)
+    signature_data = Column(Text, nullable=True)  # base64 PNG data URI
+
+    # Credits & usage
+    credit_balance = Column(Float, default=0.0, nullable=False)  # INR balance
+    drafts_generated = Column(Integer, default=0, nullable=False)  # lifetime count
+
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+    # Relationships
+    applications = relationship("RTIApplication", back_populates="user")
+    payments = relationship("Payment", back_populates="user")
+    token_usage = relationship("TokenUsage", back_populates="user")
+    credit_transactions = relationship("CreditTransaction", back_populates="user")
+    donations = relationship("Donation", back_populates="user")
+    saved_pios = relationship("SavedPIO", back_populates="user")
+    saved_pio_searches = relationship("SavedPIOSearch", back_populates="user")
+
+
+class RTIApplication(Base):
+    __tablename__ = "rti_applications"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    application_number = Column(String(30), unique=True, index=True, nullable=False)
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
+
+    # Input fields
+    grievance = Column(Text, nullable=False)
+    language = Column(Enum(Language), default=Language.ENGLISH)
+    department = Column(String(255), nullable=False)
+    location = Column(String(255), nullable=False)
+    state = Column(String(100), nullable=False)
+    district = Column(String(100), nullable=False)
+    date_range = Column(String(100), nullable=True)
+
+    # AI-generated output
+    generated_draft = Column(Text, nullable=True)
+    refined_grievance = Column(Text, nullable=True)  # After Legal Refiner
+    intent_classification = Column(String(50), nullable=True)  # "rti" | "grievance" | "other"
+    extracted_entities = Column(JSON, nullable=True)  # {department, location, date_range, ...}
+
+    # PIO information (from RAG lookup)
+    pio_name = Column(String(255), nullable=True)
+    pio_designation = Column(String(255), nullable=True)
+    pio_address = Column(Text, nullable=True)
+    pio_department = Column(String(255), nullable=True)
+
+    # Service & Status
+    service_tier = Column(Enum(ServiceTier), default=ServiceTier.DIGITAL)
+    status = Column(Enum(ApplicationStatus), default=ApplicationStatus.DRAFT)
+
+    # Postal tracking (Tier 2)
+    tracking_id = Column(String(50), nullable=True)
+    dispatched_at = Column(DateTime, nullable=True)
+    delivered_at = Column(DateTime, nullable=True)
+
+    # Team review (Print & Post)
+    review_status = Column(String(30), default="not_required")  # "not_required" | "pending" | "reviewed" | "corrected"
+    reviewed_by = Column(String(255), nullable=True)
+    reviewed_at = Column(DateTime, nullable=True)
+    review_notes = Column(Text, nullable=True)
+
+    # PIO response (user-submitted)
+    pio_response_text = Column(Text, nullable=True)
+    pio_response_date = Column(DateTime, nullable=True)
+    pio_response_satisfied = Column(Boolean, nullable=True)  # True = resolved, False = will appeal
+
+    # PDF
+    pdf_url = Column(String(500), nullable=True)
+
+    # Timestamps
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+    # Relationships
+    user = relationship("User", back_populates="applications")
+    payments = relationship("Payment", back_populates="application")
+    timeline_events = relationship("TimelineEvent", back_populates="application", order_by="TimelineEvent.created_at")
+
+
+class TimelineEvent(Base):
+    __tablename__ = "timeline_events"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    application_id = Column(UUID(as_uuid=True), ForeignKey("rti_applications.id"), nullable=False)
+    event = Column(String(255), nullable=False)
+    description = Column(Text, nullable=True)
+    is_completed = Column(Boolean, default=False)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    application = relationship("RTIApplication", back_populates="timeline_events")
+
+
+class Payment(Base):
+    __tablename__ = "payments"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
+    application_id = Column(UUID(as_uuid=True), ForeignKey("rti_applications.id"), nullable=True)
+
+    amount = Column(Float, nullable=False)
+    currency = Column(String(10), default="INR")
+    service_tier = Column(Enum(ServiceTier), nullable=False)
+    status = Column(Enum(PaymentStatus), default=PaymentStatus.PENDING)
+
+    # Razorpay fields
+    razorpay_order_id = Column(String(100), nullable=True)
+    razorpay_payment_id = Column(String(100), nullable=True)
+    razorpay_signature = Column(String(255), nullable=True)
+
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+    user = relationship("User", back_populates="payments")
+    application = relationship("RTIApplication", back_populates="payments")
+
+
+class TokenUsage(Base):
+    """
+    Tracks every OpenAI API call — token counts, cost, and which feature used it.
+    Enables transparent per-user billing: users pay only for tokens they consume.
+    """
+    __tablename__ = "token_usage"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
+    application_id = Column(UUID(as_uuid=True), ForeignKey("rti_applications.id"), nullable=True)
+
+    # What triggered this API call
+    feature = Column(String(50), nullable=False)  # "draft_intent", "draft_entities", "draft_refine", "draft_generate", "pio_ai_search"
+    model = Column(String(50), nullable=False)     # "gpt-4o", "gpt-4o-mini"
+
+    # Token counts
+    input_tokens = Column(Integer, nullable=False, default=0)
+    output_tokens = Column(Integer, nullable=False, default=0)
+    total_tokens = Column(Integer, nullable=False, default=0)
+
+    # Cost in INR (calculated from token pricing)
+    cost_inr = Column(Float, nullable=False, default=0.0)
+
+    # Request metadata
+    request_id = Column(String(50), nullable=True)   # Groups multi-step pipeline calls
+    duration_ms = Column(Integer, nullable=True)      # How long the API call took
+
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    # Relationships
+    user = relationship("User", back_populates="token_usage")
+
+
+class CreditTransaction(Base):
+    """
+    Ledger of every credit top-up and deduction.
+    type: topup | deduction | refund
+    """
+    __tablename__ = "credit_transactions"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
+    type = Column(String(20), nullable=False)  # "topup" | "deduction" | "refund"
+    amount = Column(Float, nullable=False)  # positive for topup, negative for deduction
+    balance_after = Column(Float, nullable=False)  # snapshot of user balance after tx
+    description = Column(String(500), nullable=True)
+    feature = Column(String(50), nullable=True)  # e.g. "draft_generation", "pio_ai_search"
+    razorpay_payment_id = Column(String(100), nullable=True)  # for top-ups
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    user = relationship("User", back_populates="credit_transactions")
+
+
+class PIODirectory(Base):
+    """Pre-loaded PIO officer directory — used for RAG-based lookup."""
+    __tablename__ = "pio_directory"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    department = Column(String(255), nullable=False, index=True)
+    officer_name = Column(String(255), nullable=True)
+    designation = Column(String(255), nullable=True)
+    address = Column(Text, nullable=False)
+    state = Column(String(100), nullable=False, index=True)
+    district = Column(String(100), nullable=False, index=True)
+    taluka = Column(String(100), nullable=True)
+    pincode = Column(String(10), nullable=True)
+    phone = Column(String(20), nullable=True)
+    email = Column(String(255), nullable=True)
+    tags = Column(JSON, nullable=True)  # ["water", "road", "grampanchayat", ...]
+    is_active = Column(Boolean, default=True)
+    source = Column(String(50), default="manual")  # "manual" | "ai_search"
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+class FeeConfig(Base):
+    """
+    Admin-configurable fees stored in the database.
+    Key-value store: each row is one fee setting.
+    The admin console can update these; all backend services read from here.
+    """
+    __tablename__ = "fee_config"
+
+    key = Column(String(100), primary_key=True, nullable=False)  # e.g. "platform.draft_generation"
+    value = Column(Float, nullable=False)                         # e.g. 5.00
+    label = Column(String(255), nullable=False)                   # Human-readable label
+    category = Column(String(50), nullable=False)                 # "platform" | "physical" | "tier" | "system"
+    description = Column(Text, nullable=True)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+class DonationStatus(str, enum.Enum):
+    PENDING = "pending"
+    SUCCESS = "success"
+    FAILED = "failed"
+
+
+class Donation(Base):
+    """
+    Tracks donations from users/anonymous supporters.
+    Separate from Payment, since donations are not tied to services.
+    """
+    __tablename__ = "donations"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)  # nullable for anonymous
+
+    # Donor info (may be filled even without login)
+    donor_name = Column(String(255), nullable=True)
+    donor_email = Column(String(255), nullable=True)
+    donor_message = Column(Text, nullable=True)  # optional support message
+    is_anonymous = Column(Boolean, default=False)
+
+    # Payment
+    amount = Column(Float, nullable=False)  # INR
+    currency = Column(String(10), default="INR")
+    status = Column(Enum(DonationStatus), default=DonationStatus.PENDING)
+
+    # Razorpay
+    razorpay_order_id = Column(String(100), nullable=True, index=True)
+    razorpay_payment_id = Column(String(100), nullable=True)
+    razorpay_signature = Column(String(255), nullable=True)
+
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+    # Relationships
+    user = relationship("User", back_populates="donations")
+
+
+class SavedPIO(Base):
+    """User-saved PIO search results for quick access later."""
+    __tablename__ = "saved_pios"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False, index=True)
+
+    # PIO details (snapshot at time of save)
+    department = Column(String(255), nullable=False)
+    officer_name = Column(String(255), nullable=True)
+    designation = Column(String(255), nullable=True)
+    address = Column(Text, nullable=False)
+    state = Column(String(100), nullable=False)
+    district = Column(String(100), nullable=False)
+    taluka = Column(String(100), nullable=True)
+    pincode = Column(String(10), nullable=True)
+    phone = Column(String(20), nullable=True)
+    email = Column(String(255), nullable=True)
+    tags = Column(JSON, nullable=True)
+
+    # Optional user note
+    note = Column(Text, nullable=True)
+
+    # Source: "directory" or "ai_search"
+    source = Column(String(20), default="directory")
+
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    # Relationships
+    user = relationship("User", back_populates="saved_pios")
+
+
+class SavedPIOSearch(Base):
+    """
+    Saves an entire PIO AI search — query, summary, guidance,
+    appellate authority, citations, and all result PIOs in one unit.
+    """
+    __tablename__ = "saved_pio_searches"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False, index=True)
+
+    # Search inputs
+    query = Column(String(500), nullable=False)
+    state = Column(String(100), nullable=True)
+    district = Column(String(100), nullable=True)
+    grievance = Column(Text, nullable=True)
+
+    # AI results (snapshot)
+    summary = Column(Text, nullable=True)
+    guidance = Column(Text, nullable=True)
+    appellate_authority = Column(Text, nullable=True)
+    citations = Column(JSON, nullable=True)   # [{"url":"...", "title":"..."}]
+    results = Column(JSON, nullable=True)     # full PIO result list as JSON
+
+    # Optional user label
+    label = Column(String(255), nullable=True)
+
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    # Relationships
+    user = relationship("User", back_populates="saved_pio_searches")

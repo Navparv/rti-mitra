@@ -1,0 +1,53 @@
+use real time inr usd conversion rates to show pricing to users and also to records users' usage at real time and record platform fees as well 
+and no platform fee for pdf generation, only for draft and pio lookup
+user shoud not able to create draft without login
+
+
+
+
+first draft is always free
+but to create subsequent drafts, users must add credits in INR, and credits must be greater than 20 rupees
+User razorpay payments to do this, 
+I've already created profile on razorpay, accept payments on https://razorpay.me/@navparv
+notify user before they are reaching their limits
+
+
+
+can you let user save their PIO search only if they want to.
+
+can you load PIO directory from actual db itself
+and can you add institution
+
+save users PIO searches in database
+
+
+
+and 
+
+there is unformatted text in PIO searches
+Recommended for Your Issue
+For your specific issue on research funding, the most appropriate PIO is Mr. Sreeram V K, Assistant Registrar and Public Information Officer at IISER TVM. In your RTI application, you should request the following records:
+
+1. **Details of Research Funding Allocations**: Information on the total amount allocated for research funding in the current fiscal year.
+
+2. **Breakdown of Funding Distribution**: A detailed breakdown of how the research funds are distributed among various departments, projects, and faculty members.
+
+3. **Criteria for Fund Allocation**: The criteria and guidelines used by IISER TVM to allocate research funds to different projects and departments.
+
+4. **Application and Approval Process**: The process and timeline for faculty and departments to apply for research funding, including any forms or documentation required.
+
+
+can you give admin ability to set all fees from admin console itself, 
+make separate table in db for fees if you want
+
+My Usage tab, also include breakdown of platform fees charged
+
+
+In mobie browser view, these options are not visible
+
+Draft RTI
+Find PIO
+Track
+Learn
+RTI News
+Pricing
