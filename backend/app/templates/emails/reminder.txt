@@ -1,0 +1,7 @@
+Dear {{ user_name }},
+
+{{ body }}
+
+View your applications: {{ SITE_URL }}/track
+
+-- {{ BRAND_NAME }}

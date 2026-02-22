@@ -1,0 +1,6 @@
+Hi {{ enquiry.name }},
+
+We have received your enquiry and will let you know shortly.
+
+Thanks,
+RTI Mitra Team

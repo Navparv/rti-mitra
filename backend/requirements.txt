@@ -17,3 +17,4 @@ boto3==1.35.93
 google-auth==2.48.0
 python-docx==1.2.0
 reportlab==4.1.0
+setuptools==79.0.1

@@ -23,10 +23,13 @@ from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.base import BaseHTTPMiddleware
 from app.config import settings
 from app.schemas.rti_schemas import HealthResponse
+from fastapi.staticfiles import StaticFiles
+from pathlib import Path
 
 # Import routers
 from app.routers.auth_router import router as auth_router
 from app.routers.draft_router import router as draft_router
+from app.routers.attachment_router import router as attachment_router
 from app.routers.pio_router import router as pio_router
 from app.routers.tracking_router import router as tracking_router
 from app.routers.payment_router import router as payment_router
@@ -34,6 +37,13 @@ from app.routers.usage_router import router as usage_router
 from app.routers.admin_router import router as admin_router
 from app.routers.news_router import router as news_router
 from app.routers.donation_router import router as donation_router
+from app.routers.contact_router import router as contact_router
+from app.routers.filing_router import router as filing_router
+from app.routers.response_router import router as response_router
+from app.routers.appeal_router import router as appeal_router
+from app.routers.blog_router import router as blog_router
+from app.routers.lawyer_router import router as lawyer_router
+from app.routers.newsletter_router import router as newsletter_router
 
 
 # ── Lifespan (startup/shutdown) ──
@@ -71,9 +81,21 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         print(f"   ⚠️  News cache pre-warm failed (non-critical): {e}")
 
+    # Start reminder background task (checks once per 24 hours)
+    import asyncio
+    reminder_task = None
+    try:
+        from app.services.reminder_service import reminder_loop
+        reminder_task = asyncio.create_task(reminder_loop(interval_hours=24))
+        print("   \u2705 Reminder background task started (24h interval)")
+    except Exception as e:
+        print(f"   \u26a0\ufe0f  Reminder task failed to start (non-critical): {e}")
+
     yield
 
     # Shutdown
+    if reminder_task:
+        reminder_task.cancel()
     print("👋 RTI Mitra API shutting down...")
 
 
@@ -91,6 +113,11 @@ app = FastAPI(
     docs_url="/docs",
     redoc_url="/redoc",
 )
+
+# Serve local uploads directory in development
+uploads_dir = Path(__file__).resolve().parents[1] / "uploads"
+if uploads_dir.exists():
+    app.mount("/uploads", StaticFiles(directory=str(uploads_dir)), name="uploads")
 
 
 # ── CORS Middleware ──
@@ -148,12 +175,20 @@ app.add_middleware(RequestLoggingMiddleware)
 app.include_router(auth_router, prefix="/api/v1")
 app.include_router(draft_router, prefix="/api/v1")
 app.include_router(pio_router, prefix="/api/v1")
+app.include_router(attachment_router, prefix="/api/v1")
 app.include_router(tracking_router, prefix="/api/v1")
 app.include_router(payment_router, prefix="/api/v1")
 app.include_router(usage_router, prefix="/api/v1")
 app.include_router(admin_router, prefix="/api/v1")
 app.include_router(news_router, prefix="/api/v1")
 app.include_router(donation_router, prefix="/api/v1")
+app.include_router(contact_router, prefix="/api/v1")
+app.include_router(filing_router, prefix="/api/v1")
+app.include_router(response_router, prefix="/api/v1")
+app.include_router(appeal_router, prefix="/api/v1")
+app.include_router(blog_router, prefix="/api/v1")
+app.include_router(lawyer_router, prefix="/api/v1")
+app.include_router(newsletter_router, prefix="/api/v1")
 
 
 # ── Root & Health ──

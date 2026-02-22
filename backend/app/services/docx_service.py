@@ -9,6 +9,8 @@ import re
 import logging
 from datetime import datetime
 
+from typing import Optional
+
 from docx import Document
 from docx.shared import Pt, Cm, RGBColor, Inches
 from docx.enum.text import WD_ALIGN_PARAGRAPH
@@ -39,6 +41,7 @@ def _get_font_name(use_devanagari: bool) -> str:
 async def generate_docx(
     draft_content: str,
     application_number: str,
+    attachment_list: Optional[list[dict]] = None,  # [{filename, doc_name, doc_description}]
 ) -> bytes:
     """
     Generate a DOCX from the RTI draft text.
@@ -141,6 +144,22 @@ async def generate_docx(
             run.font.color.rgb = RGBColor(0x0F, 0x17, 0x2A)
 
     flush_numbered()
+
+    # ── Attachments / Supporting Documents ──
+    if attachment_list:
+        doc.add_paragraph()  # spacer
+        att_header = doc.add_paragraph()
+        att_run = att_header.add_run("Supporting Documents / Attachments:")
+        _set_run_font(att_run, font_name, body_size, bold=True)
+        for idx, att in enumerate(attachment_list, 1):
+            name = att.get("doc_name") or att.get("filename", f"Attachment {idx}")
+            desc = att.get("doc_description", "")
+            label = f"{idx}. {name}"
+            if desc:
+                label += f" \u2014 {desc}"
+            li_para = doc.add_paragraph(style="List Number")
+            li_run = li_para.add_run(label)
+            _set_run_font(li_run, font_name, body_size)
 
     # ── Footer ──
     doc.add_paragraph()  # spacer

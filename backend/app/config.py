@@ -11,8 +11,23 @@ from typing import Optional
 class Settings(BaseSettings):
     # ── App ──
     APP_ENV: str = "development"
-    FRONTEND_URL: str = "http://localhost:3000"
-    CORS_ORIGINS: str = "http://localhost:3000,http://127.0.0.1:3000"
+    # Public site domain (used for emails, canonical URLs)
+    SITE_DOMAIN: str = "rti.navparv.com"
+    # Frontend URL (where the Next.js app is hosted)
+    FRONTEND_URL: str = "https://rti.navparv.com"
+    # CORS origins (comma-separated)
+    CORS_ORIGINS: str = "https://rti.navparv.com,https://www.rti.navparv.com,http://localhost:3000,http://127.0.0.1:3000"
+    # Contact/support email
+    CONTACT_EMAIL: str = "contact@rti.navparv.com"
+    # ── Mail server (SMTP) ──
+    MAIL_HOST: str = ""
+    MAIL_PORT: int = 587
+    MAIL_USER: str = ""
+    MAIL_PASS: str = ""
+    MAIL_FROM: Optional[str] = None
+    # Optional HTTP API for sending mail (e.g. PurelyMail). If set, this will be used instead of SMTP.
+    MAIL_API_URL: Optional[str] = None
+    MAIL_API_KEY: Optional[str] = None
 
     # ── OpenAI ──
     OPENAI_API_KEY: str = ""

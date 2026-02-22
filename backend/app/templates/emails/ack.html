@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}We Received Your Enquiry — {{ BRAND_NAME }}{% endblock %}
+{% block body %}
+
+<h2 style="margin:0 0 8px;color:#1e293b;font-size:20px;">Thank You for Reaching Out!</h2>
+<p style="margin:0 0 24px;color:#64748b;font-size:15px;line-height:1.6;">
+Hi {{ enquiry.name }},
+</p>
+
+<p style="margin:0 0 16px;color:#334155;font-size:14px;line-height:1.7;">
+We have received your enquiry and our team will review it shortly. You can expect to hear back from us within <strong style="color:#1e293b;">24&ndash;48 hours</strong>.
+</p>
+
+<div style="background:#eff6ff;border:1px solid #dbeafe;border-radius:12px;padding:20px;margin-bottom:24px;">
+<p style="margin:0 0 4px;font-size:13px;font-weight:600;color:#1e293b;">In the meantime, you can:</p>
+<ul style="margin:8px 0 0;padding-left:20px;color:#475569;font-size:13px;line-height:2;">
+<li>Draft your first RTI for free at <a href="{{ SITE_URL }}/draft" style="color:#2563eb;">{{ SITE_URL }}/draft</a></li>
+<li>Learn about RTI at <a href="{{ SITE_URL }}/learn" style="color:#2563eb;">{{ SITE_URL }}/learn</a></li>
+<li>Browse our FAQs at <a href="{{ SITE_URL }}/faq" style="color:#2563eb;">{{ SITE_URL }}/faq</a></li>
+</ul>
+</div>
+
+<p style="margin:0 0 8px;color:#334155;font-size:14px;line-height:1.7;">
+If your query is urgent, feel free to reply directly to this email or reach us on our
+<a href="{{ SITE_URL }}/contact" style="color:#2563eb;">contact page</a>.
+</p>
+
+<p style="margin:24px 0 0;color:#1e293b;font-size:14px;font-weight:600;">
+Warm regards,<br/>
+The {{ BRAND_NAME }} Team
+</p>
+
+{% endblock %}
+{% block footer_text %}You received this email because you submitted an enquiry on {{ BRAND_NAME }}.{% endblock %}

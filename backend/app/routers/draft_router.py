@@ -87,7 +87,7 @@ async def generate_draft(
 
         # ─── Save application to DB ───
         dept = request.custom_department if request.department == "Other (specify below)" else request.department
-        lang_map = {"English": Language.ENGLISH, "Hindi": Language.HINDI, "Marathi": Language.MARATHI}
+        lang_map = {"English": Language.ENGLISH, "Hindi": Language.HINDI, "Marathi": Language.MARATHI, "Gujarati": Language.GUJARATI, "Bengali": Language.BENGALI, "Tamil": Language.TAMIL, "Telugu": Language.TELUGU, "Kannada": Language.KANNADA, "Malayalam": Language.MALAYALAM, "Odia": Language.ODIA, "Assamese": Language.ASSAMESE, "Punjabi": Language.PUNJABI, "Konkani": Language.KONKANI, "Manipuri": Language.MANIPURI}   
 
         application = RTIApplication(
             id=uuid.uuid4(),
@@ -155,6 +155,7 @@ class DownloadRequest(BaseModel):
     application_number: str = "RTI-DRAFT"
     format: str = "pdf"  # pdf | docx | txt
     signature_data: str | None = None  # base64 data URI
+    attachments: list[str] | None = None  # list of attachment URLs to include in a zip
 
 
 @router.post("/download")
@@ -177,6 +178,33 @@ async def download_draft_file(
     try:
         if fmt == "pdf":
             file_bytes = await generate_pdf(content, app_num, signature_data=body.signature_data)
+            # If attachments provided, package main file + attachments into a ZIP
+            if body.attachments:
+                import zipfile, requests, io
+
+                zip_buf = io.BytesIO()
+                with zipfile.ZipFile(zip_buf, "w", zipfile.ZIP_DEFLATED) as zf:
+                    zf.writestr(f"{app_num}.pdf", file_bytes)
+                    for idx, url in enumerate(body.attachments, start=1):
+                        try:
+                            # Attempt to stream attachment; if it's an S3 URL, requests works
+                            r = requests.get(url, timeout=10)
+                            if r.status_code == 200:
+                                # Use filename from URL or fallback
+                                name = url.split("/")[-1] or f"attachment-{idx}"
+                                zf.writestr(name, r.content)
+                        except Exception:
+                            # Skip failed attachment fetches
+                            continue
+                zip_buf.seek(0)
+                return Response(
+                    content=zip_buf.getvalue(),
+                    media_type="application/zip",
+                    headers={
+                        "Content-Disposition": f'attachment; filename="{app_num}-bundle.zip"',
+                    },
+                )
+
             return Response(
                 content=file_bytes,
                 media_type="application/pdf",
@@ -187,6 +215,29 @@ async def download_draft_file(
 
         elif fmt in ("docx", "doc"):
             file_bytes = await generate_docx(content, app_num)
+            if body.attachments:
+                import zipfile, requests, io
+
+                zip_buf = io.BytesIO()
+                with zipfile.ZipFile(zip_buf, "w", zipfile.ZIP_DEFLATED) as zf:
+                    zf.writestr(f"{app_num}.docx", file_bytes)
+                    for idx, url in enumerate(body.attachments, start=1):
+                        try:
+                            r = requests.get(url, timeout=10)
+                            if r.status_code == 200:
+                                name = url.split("/")[-1] or f"attachment-{idx}"
+                                zf.writestr(name, r.content)
+                        except Exception:
+                            continue
+                zip_buf.seek(0)
+                return Response(
+                    content=zip_buf.getvalue(),
+                    media_type="application/zip",
+                    headers={
+                        "Content-Disposition": f'attachment; filename="{app_num}-bundle.zip"',
+                    },
+                )
+
             return Response(
                 content=file_bytes,
                 media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -243,7 +294,7 @@ async def generate_draft_pdf(
         # Save to DB if user authenticated
         if user:
             dept = request.custom_department if request.department == "Other (specify below)" else request.department
-            lang_map = {"English": Language.ENGLISH, "Hindi": Language.HINDI, "Marathi": Language.MARATHI}
+            lang_map = {"English": Language.ENGLISH, "Hindi": Language.HINDI, "Marathi": Language.MARATHI, "Gujarati": Language.GUJARATI, "Bengali": Language.BENGALI, "Tamil": Language.TAMIL, "Telugu": Language.TELUGU, "Kannada": Language.KANNADA, "Malayalam": Language.MALAYALAM, "Odia": Language.ODIA, "Assamese": Language.ASSAMESE, "Punjabi": Language.PUNJABI, "Konkani": Language.KONKANI, "Manipuri": Language.MANIPURI}   
 
             application = RTIApplication(
                 id=uuid.uuid4(),

@@ -1,0 +1,210 @@
+Recommended enhancements (prioritized):
+
+Template Library: Add categorized, editable templates (e.g., Passport Delay, FIR status, Income Tax refund). Low effort; update EXAMPLE_GRIEVANCES → extract into frontend/app/data/templates.ts and add UI to browse/search/save favorites.
+
+Multilingual Drafts: Generate drafts in local languages with good translations. Medium effort; use server-side model prompts + per-language templates and expose language dropdown in Draft flow.
+
+PIO Directory + Autofill: Improve PIO lookup with department mapping, contact info, and prefill department/location in the form. High impact; add background sync job, index by district/department.
+
+One‑Click Filing & Delivery: Support sending RTI via email/e‑filing gateway or scheduling print+post. Medium effort; add delivery options in review step and track delivery status.
+
+Response Tracking & Reminders: Let users record and track reply dates, auto-send reminder emails after statutory deadlines (30/45/60 days). Medium effort; add responses model, cron job / background task for reminders.
+
+Attachments & Evidence: Allow users to upload supporting docs (IDs, receipts) and attach to drafts. Low–medium effort; store securely and include in PDF/DOCX export.
+
+Analytics & Popular Issues Dashboard: Aggregate common grievances, trending departments, geographic heatmaps (admin). Medium effort; backend endpoints + frontend visuals (charts).
+
+Shareable Templates & Community: Enable users/NGOs to publish rated templates and translations; allow “use template” links. Low effort; adds viral growth.
+
+Accessibility, Mobile UX & Performance: WCAG compliance, keyboard navigation, reduced bundle size, PWA support. High long-term impact.
+
+Security & Privacy: Encrypt sensitive fields at rest, clear data‑retention policy, opt-in analytics, and consent flows. High priority for trust and adoption.
+
+
+Quick next steps I can take now (pick one):
+
+Implement the Template Library and move EXAMPLE_GRIEVANCES into frontend/app/data/templates.ts. (Low effort)
+Add server-side support for attachments and include them in DOCX/PDF exports. (Medium)
+Improve PIO lookup/autofill (requires touching backend PIO service). (Medium–High)
+
+
+
+
+
+
+
+
+
+Competitive Analysis: RTI Mitra vs RTI Guru
+Where RTI Mitra Already Wins
+Area	RTI Mitra	RTI Guru
+AI Drafting	AI generates from plain language (Hindi/Marathi/English)	Manual expert drafting (human-reviewed)
+Pricing	~₹5/draft + ₹150 full service	₹399–₹599 per application
+UX/Design	Modern Next.js, fast, responsive	Outdated PHP-based, cluttered UI
+Filing Options	4 options (Self, Email PIO, E-Filing, File on Behalf)	They post for you only
+Draft Editor	Rich text TipTap editor with inline editing	No self-editing; expert-written only
+Signature	Digital signature pad	N/A
+Attachments	Upload & embed in PDF/DOCX	N/A
+Non-Profit Model	Transparent at-cost, donation-based	For-profit service
+
+
+
+Where RTI Guru Has Features RTI Mitra Lacks
+Here's where you need to close the gap — sorted by impact:
+
+
+
+1. RTI Form Templates by Category (HIGH IMPACT)
+RTI Guru's #1 UX advantage. They offer 16+ pre-built category-specific forms:
+
+Answer Sheet Copy, FIR Status, Property Details, EPF/PF Status, Pension Delay, Marksheet Verification, Land Records, Salary Concern, Degree Verification, Marriage Registration, Occupancy Certificate, Certificate Correction, Complaint Status, Illegal Construction, Gram Panchayat Funds, Toll Collection, etc.
+You have: EXAMPLE_GRIEVANCES in templates.ts — but those are just text blobs that pre-fill the grievance box. They're not structured templates with pre-filled department, PIO, and specific RTI questions.
+
+Recommendation: Build a Template Picker (Step 0 or integrated into Step 1 of the draft wizard) where users can pick a category (e.g., "FIR Status") and it pre-fills:
+
+The department (Police/Home Dept)
+Suggested PIO
+Pre-written RTI questions specific to that category
+The grievance text
+This would massively reduce friction for first-time users.
+
+
+
+2. First Appeal & Second Appeal Support (HIGH IMPACT)
+RTI Guru supports drafting First Appeals (Section 19(1)) and Second Appeals (Section 19(3)). This is the natural next step after filing an RTI.
+
+You have: Response tracking, deadline alerts — but no appeal generation.
+
+Recommendation: Add an "Appeal" flow:
+
+If user records a "rejected" or "no response" PIO response, show a "File First Appeal" button
+AI generates the First Appeal addressed to the First Appellate Authority, citing the original RTI, the PIO's non-response/inadequate response, and Sections 19(1) & 7(1)
+Similarly for Second Appeal to the Information Commission
+
+
+
+
+
+3. Lawyer/Advocate Directory (MEDIUM-HIGH IMPACT)
+RTI Guru has 19+ pages of lawyers (150+ lawyers) with:
+
+Experience years, specialization, location
+Google Maps link
+₹500 "Book Consultant" button
+You have: Nothing.
+
+Recommendation: Build a /lawyers page with:
+
+Lawyer profiles (name, experience, location, specialization, fee)
+"Book Consultation" button (Razorpay one-click payment)
+Lawyer signup form (/lawyers/signup)
+This becomes a revenue stream (commission on bookings) and a retention feature
+
+
+
+4. Blog / SEO Content Engine (MEDIUM-HIGH IMPACT)
+RTI Guru has 40+ blog articles targeting long-tail SEO keywords:
+
+"How to file RTI for EPFO", "RTI for FIR Status", "RTI Against Private Hospital", "RTI for Delhi Metro", "RTI for Caste Certificate", etc.
+You have: /learn page (static educational content) + /news page.
+
+Recommendation: Add a /blog section with:
+
+Category-specific guides ("How to file RTI for Property Records", etc.)
+AI-generated content reviewed by team
+Proper SEO metadata, schema markup, sitemap
+This is your #1 organic traffic channel
+
+
+5. State-Specific Filing Guides (MEDIUM IMPACT)
+RTI Guru has 41 dedicated state/UT pages (e.g., "How to file RTI for Maharashtra", "for Bihar", etc.) with state-specific rules, fees, payment modes, and PIO directories.
+
+You have: Generic national content only.
+
+Recommendation: Create /guides/[state] dynamic routes covering:
+
+State RTI fee structure (varies by state)
+Accepted payment modes (IPO, court fee stamp, DD, online)
+State Information Commission address
+State-specific PIO contact directories
+This is high SEO value + genuinely useful
+
+
+
+6. Comprehensive FAQ Page (MEDIUM IMPACT)
+RTI Guru has 48 FAQs covering everything from process to payment to refunds.
+
+You have: 6 FAQs embedded in the Learn page.
+
+Recommendation: Build a dedicated /faq page with 30+ questions, organized into categories:
+
+Filing Process, Fees & Payment, Appeals, Response Timeline, Platform Usage, Privacy & Security
+
+
+
+
+
+7. Testimonials / Social Proof (MEDIUM IMPACT)
+RTI Guru shows 5+ testimonials with photos, names, and designations on the homepage.
+
+You have: Nothing.
+
+Recommendation: Add a testimonials section on the homepage and /testimonials page. Even 3-4 early user quotes with permission would help.
+
+
+
+
+
+
+8. Mobile App (Android) (LOWER PRIORITY BUT HIGH REACH)
+RTI Guru has a Google Play app. In India, mobile-first users are the majority.
+
+Recommendation: Your Next.js app is already responsive, but consider:
+
+PWA (Progressive Web App) support — add to homescreen, offline caching
+Later: React Native wrapper or Capacitor for Play Store listing
+
+
+
+
+
+9. Contact / Support Page (LOW EFFORT, HIGH TRUST)
+RTI Guru shows phone number (+91-858-804-2506), email, and contact form.
+
+You have: No dedicated contact page.
+
+Recommendation: Add /contact with email, a form, and optionally a WhatsApp button. Even showing an email builds trust.
+
+
+
+10. Newsletter Subscription (LOW EFFORT)
+RTI Guru has a newsletter signup in the footer.
+
+Recommendation: Add email capture in footer using a free service (Resend, Mailchimp). Collect emails for RTI news updates and re-engagement.
+
+
+
+
+
+Prioritized Roadmap Recommendation
+Priority	Feature	Effort	Impact
+P0	RTI Template Picker (category-based forms)	2-3 days	Very High
+P0	First Appeal / Second Appeal flow	2-3 days	Very High
+P1	Blog / SEO content engine	3-5 days	High (long-term)
+P1	Lawyer/Advocate directory	3-4 days	High
+P1	State-specific guides (28 states)	2-3 days	High (SEO)
+P2	Comprehensive FAQ page	1 day	Medium
+P2	Testimonials section	0.5 day	Medium
+P2	Contact page	0.5 day	Medium
+P3	Newsletter capture	0.5 day	Low-Medium
+P3	PWA support	1 day	Medium
+
+
+
+Bottom Line
+Your AI + pricing + UX advantage is massive — RTI Guru charges ₹399-599 for a manually drafted RTI; you do it for ₹5 with AI in seconds. But RTI Guru's content breadth (templates, state guides, blog, lawyer network, appeals) gives them discoverability and a complete lifecycle offering.
+
+The biggest wins to go "cutting edge" are: Template Picker (instant UX upgrade), First/Second Appeal support (completes the RTI lifecycle), and Blog + State Guides (SEO moat). Want me to start building any of these?
+
+
+

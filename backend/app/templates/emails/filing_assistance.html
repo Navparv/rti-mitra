@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}Filing Assistance — {{ application_number }}{% endblock %}
+{% block body %}
+<h2 style="margin:0 0 8px;color:#1e293b;font-size:20px;">Filing Assistance Requested</h2>
+<p style="margin:0 0 20px;color:#64748b;font-size:14px;">A user has requested {{ BRAND_NAME }} to file on their behalf.</p>
+
+<table width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #e2e8f0;border-radius:12px;overflow:hidden;margin-bottom:24px;">
+  <tr style="background:#f8fafc;">
+    <td style="padding:12px 16px;font-size:13px;font-weight:600;color:#64748b;width:140px;border-bottom:1px solid #e2e8f0;">User</td>
+    <td style="padding:12px 16px;font-size:14px;color:#1e293b;border-bottom:1px solid #e2e8f0;">{{ user_full_name }} (<a href="mailto:{{ user_email }}" style="color:#2563eb;">{{ user_email }}</a>)</td>
+  </tr>
+  <tr>
+    <td style="padding:12px 16px;font-size:13px;font-weight:600;color:#64748b;border-bottom:1px solid #e2e8f0;">Application</td>
+    <td style="padding:12px 16px;font-size:14px;color:#1e293b;border-bottom:1px solid #e2e8f0;font-weight:600;">{{ application_number }}</td>
+  </tr>
+  <tr style="background:#f8fafc;">
+    <td style="padding:12px 16px;font-size:13px;font-weight:600;color:#64748b;border-bottom:1px solid #e2e8f0;">Department</td>
+    <td style="padding:12px 16px;font-size:14px;color:#1e293b;border-bottom:1px solid #e2e8f0;">{{ department }}</td>
+  </tr>
+  <tr>
+    <td style="padding:12px 16px;font-size:13px;font-weight:600;color:#64748b;border-bottom:1px solid #e2e8f0;">Location</td>
+    <td style="padding:12px 16px;font-size:14px;color:#1e293b;border-bottom:1px solid #e2e8f0;">{{ state }}, {{ district }}</td>
+  </tr>
+  <tr style="background:#f8fafc;">
+    <td style="padding:12px 16px;font-size:13px;font-weight:600;color:#64748b;border-bottom:1px solid #e2e8f0;">PIO Email</td>
+    <td style="padding:12px 16px;font-size:14px;color:#1e293b;border-bottom:1px solid #e2e8f0;">{{ pio_email }}</td>
+  </tr>
+  <tr>
+    <td style="padding:12px 16px;font-size:13px;font-weight:600;color:#64748b;border-bottom:1px solid #e2e8f0;">Review Draft</td>
+    <td style="padding:12px 16px;font-size:14px;color:#1e293b;border-bottom:1px solid #e2e8f0;">{{ review_draft }}</td>
+  </tr>
+  <tr style="background:#f8fafc;">
+    <td style="padding:12px 16px;font-size:13px;font-weight:600;color:#64748b;">Notes</td>
+    <td style="padding:12px 16px;font-size:14px;color:#1e293b;">{{ notes }}</td>
+  </tr>
+</table>
+
+<div style="text-align:center;">
+<a href="{{ SITE_URL }}/admin" style="display:inline-block;background:#2563eb;color:#fff;padding:12px 36px;border-radius:50px;font-size:14px;font-weight:600;text-decoration:none;box-shadow:0 4px 14px rgba(37,99,235,0.3);">Open Admin Panel</a>
+</div>
+{% endblock %}
+{% block footer_text %}Internal admin notification — {{ BRAND_NAME }}.{% endblock %}

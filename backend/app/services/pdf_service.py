@@ -14,6 +14,7 @@ from typing import Optional
 
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+from reportlab.pdfbase import pdfmetrics
 from reportlab.lib.units import cm, mm
 from reportlab.lib.colors import HexColor
 from reportlab.lib.enums import TA_CENTER, TA_JUSTIFY, TA_LEFT, TA_RIGHT
@@ -22,7 +23,7 @@ from reportlab.platypus import (
     Image as RLImage,
 )
 
-from app.services.font_service import has_devanagari, register_devanagari_fonts
+from app.services.font_service import has_devanagari, register_devanagari_fonts, register_indic_fonts
 
 logger = logging.getLogger(__name__)
 
@@ -121,6 +122,32 @@ def _build_styles(use_devanagari: bool = False):
     return styles
 
 
+def _detect_script_for_line(text: str) -> str | None:
+    """Detect primary Indic script in a line of text. Returns a key matching
+    register_indic_fonts() keys (e.g., 'devanagari','bengali','tamil',...)."""
+    if re.search(r"[\u0900-\u097F]", text):
+        return "devanagari"
+    if re.search(r"[\u0980-\u09FF]", text):
+        return "bengali"
+    if re.search(r"[\u0A00-\u0A7F]", text):
+        return "gurmukhi"
+    if re.search(r"[\u0A80-\u0AFF]", text):
+        return "gujarati"
+    if re.search(r"[\u0B00-\u0B7F]", text):
+        return "oriya"
+    if re.search(r"[\u0B80-\u0BFF]", text):
+        return "tamil"
+    if re.search(r"[\u0C00-\u0C7F]", text):
+        return "telugu"
+    if re.search(r"[\u0C80-\u0CFF]", text):
+        return "kannada"
+    if re.search(r"[\u0D00-\u0D7F]", text):
+        return "malayalam"
+    if re.search(r"[\uABC0-\uABFF]", text):
+        return "meetei"
+    return None
+
+
 def _draft_to_flowables(draft_content: str, styles) -> list:
     """
     Convert the AI-generated draft text into ReportLab flowables.
@@ -130,6 +157,48 @@ def _draft_to_flowables(draft_content: str, styles) -> list:
     lines = draft_content.split("\n")
     i = 0
     numbered_items = []
+    # Register available Indic fonts and get mapping
+    script_fonts = register_indic_fonts() if callable(register_indic_fonts) else {}
+
+    def _render_text_to_png(text: str, font_path: str | None, font_size: int = 18, max_width: int | None = None) -> io.BytesIO:
+        """Render given text to a PNG using Pillow. Returns BytesIO buffer.
+
+        Relies on Pillow being installed with libraqm support for complex-script shaping.
+        If `font_path` is None or Pillow isn't available, raises ImportError or ValueError.
+        """
+        try:
+            from PIL import Image, ImageDraw, ImageFont
+        except Exception as e:
+            raise ImportError("Pillow is required for image-render fallback") from e
+
+        if not font_path:
+            raise ValueError("font_path required for image rendering")
+
+        # Choose font size and load
+        font = ImageFont.truetype(font_path, font_size)
+
+        # Approximate size using multiline bbox
+        dummy = Image.new("RGBA", (10, 10), (255, 255, 255, 0))
+        draw = ImageDraw.Draw(dummy)
+        # Use multiline_textbbox for accurate sizing (Pillow >=8.0)
+        try:
+            bbox = draw.multiline_textbbox((0, 0), text, font=font)
+            w = bbox[2] - bbox[0]
+            h = bbox[3] - bbox[1]
+        except Exception:
+            w, h = draw.textsize(text, font=font)
+
+        pad = 8
+        img_w = (max_width if max_width and max_width > w else w) + pad * 2
+        img_h = h + pad * 2
+        img = Image.new("RGBA", (int(img_w), int(img_h)), "#ffffff")
+        draw = ImageDraw.Draw(img)
+        draw.multiline_text((pad, pad), text, font=font, fill="#000000")
+
+        out = io.BytesIO()
+        img.save(out, format="PNG")
+        out.seek(0)
+        return out
 
     def flush_numbered(items):
         """Flush accumulated numbered list items as a ListFlowable."""
@@ -163,12 +232,42 @@ def _draft_to_flowables(draft_content: str, styles) -> list:
         numbered_items = []
 
         # Bold lines (Subject:, To,, From,, etc.)
-        if line.endswith(":") or line.startswith("Subject:") or line.startswith("To,") or line.startswith("From,"):
-            flowables.append(Paragraph(line, styles["BodyBold"]))
+        script_key = _detect_script_for_line(line)
+        is_indic = bool(script_key and script_key in script_fonts)
+
+        # If an Indic script is detected and we have a font file path, render as image
+        if is_indic and script_fonts[script_key].get("path"):
+            font_path = script_fonts[script_key]["path"]
+            try:
+                img_buf = _render_text_to_png(line, font_path, font_size=12)
+                rl_img = RLImage(img_buf, width=16 * cm, height=None, kind="proportional")
+                flowables.append(rl_img)
+            except Exception:
+                # Fallback to Paragraph if image rendering fails
+                if line.endswith(":") or line.startswith("Subject:") or line.startswith("To,") or line.startswith("From,"):
+                    flowables.append(Paragraph(line, styles["BodyBold"]))
+                else:
+                    safe = line.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+                    flowables.append(Paragraph(safe, styles["BodyText_RTI"]))
         else:
-            # Regular paragraph — escape XML-sensitive chars for ReportLab
-            safe = line.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-            flowables.append(Paragraph(safe, styles["BodyText_RTI"]))
+            # Use Paragraph with script-specific registered family when available
+            if line.endswith(":") or line.startswith("Subject:") or line.startswith("To,") or line.startswith("From,"):
+                if is_indic:
+                    fam = script_fonts[script_key]["family"]
+                    tmp = ParagraphStyle("tmpBold", parent=styles["BodyBold"]) 
+                    tmp.fontName = fam + "-Bold" if (fam + "-Bold") in pdfmetrics.getRegisteredFontNames() else fam
+                    flowables.append(Paragraph(line, tmp))
+                else:
+                    flowables.append(Paragraph(line, styles["BodyBold"]))
+            else:
+                safe = line.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+                if is_indic:
+                    fam = script_fonts[script_key]["family"]
+                    tmp = ParagraphStyle("tmp", parent=styles["BodyText_RTI"]) 
+                    tmp.fontName = fam
+                    flowables.append(Paragraph(safe, tmp))
+                else:
+                    flowables.append(Paragraph(safe, styles["BodyText_RTI"]))
 
         i += 1
 
@@ -208,6 +307,7 @@ async def generate_pdf(
     draft_content: str,
     application_number: str,
     signature_data: Optional[str] = None,
+    attachment_list: Optional[list[dict]] = None,  # [{filename, doc_name, doc_description}]
 ) -> bytes:
     """
     Generate a PDF from the RTI draft text using ReportLab.
@@ -259,6 +359,28 @@ async def generate_pdf(
     # ── Signature (if provided) ──
     if signature_data:
         story.extend(_signature_flowable(signature_data, styles))
+
+    # ── Attachments / Supporting Documents ──
+    if attachment_list:
+        story.append(Spacer(1, 16))
+        story.append(HRFlowable(
+            width="100%", thickness=0.5,
+            color=HexColor("#cbd5e0"), spaceAfter=8,
+        ))
+        story.append(Paragraph("Supporting Documents / Attachments:", styles["BodyBold"]))
+        story.append(Spacer(1, 4))
+        att_items = []
+        for idx, att in enumerate(attachment_list, 1):
+            name = att.get("doc_name") or att.get("filename", f"Attachment {idx}")
+            desc = att.get("doc_description", "")
+            label = f"{idx}. {name}"
+            if desc:
+                label += f" — {desc}"
+            att_items.append(ListItem(
+                Paragraph(label, styles["BodyText_RTI"]),
+                bulletColor=HexColor("#2d3748"),
+            ))
+        story.append(ListFlowable(att_items, bulletType="bullet", start=None))
 
     # ── Footer ──
     story.append(Spacer(1, 24))

@@ -8,13 +8,20 @@ from sqlalchemy import (
     Column, String, Text, DateTime, Enum, Float,
     ForeignKey, Boolean, Integer, JSON
 )
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.dialects.postgresql import UUID, ARRAY
 from sqlalchemy.orm import relationship
 from app.models.database import Base
 import enum
 
 
 # ── Enums ──
+
+class FilingMethod(str, enum.Enum):
+    SELF = "self"          # User files themselves (downloaded PDF)
+    EMAIL = "email"        # Sent via email to PIO
+    EFILING = "efiling"    # Filed via RTI Online Portal
+    POST = "post"          # Print & Post service
+
 
 class ApplicationStatus(str, enum.Enum):
     DRAFT = "draft"
@@ -47,6 +54,18 @@ class Language(str, enum.Enum):
     ENGLISH = "English"
     HINDI = "Hindi"
     MARATHI = "Marathi"
+    GUJARATI = "Gujarati"
+    BENGALI = "Bengali"
+    TAMIL = "Tamil"
+    TELUGU = "Telugu"
+    KANNADA = "Kannada"
+    MALAYALAM = "Malayalam"
+    ODIA = "Odia"
+    ASSAMESE = "Assamese"
+    PUNJABI = "Punjabi"
+    KONKANI = "Konkani"
+    MANIPURI = "Manipuri"
+    # Add more languages as needed
 
 
 # ── Models ──
@@ -89,6 +108,24 @@ class User(Base):
     saved_pio_searches = relationship("SavedPIOSearch", back_populates="user")
 
 
+class EmailOTP(Base):
+    """
+    Stores OTP codes for email-based authentication.
+    OTPs expire after 10 minutes.  Max 5 attempts.
+    """
+    __tablename__ = "email_otps"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    email = Column(String(255), nullable=False, index=True)
+    otp_code = Column(String(6), nullable=False)
+    purpose = Column(String(30), default="login")           # "login" | "signup"
+    full_name = Column(String(255), nullable=True)           # carried for signup
+    attempts = Column(Integer, default=0)
+    is_used = Column(Boolean, default=False)
+    expires_at = Column(DateTime, nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+
 class RTIApplication(Base):
     __tablename__ = "rti_applications"
 
@@ -123,6 +160,8 @@ class RTIApplication(Base):
 
     # Postal tracking (Tier 2)
     tracking_id = Column(String(50), nullable=True)
+    courier_service = Column(String(50), default="india_post")  # "india_post" | "speed_post" | "other"
+    dispatch_notes = Column(Text, nullable=True)  # Admin notes about dispatch
     dispatched_at = Column(DateTime, nullable=True)
     delivered_at = Column(DateTime, nullable=True)
 
@@ -132,10 +171,25 @@ class RTIApplication(Base):
     reviewed_at = Column(DateTime, nullable=True)
     review_notes = Column(Text, nullable=True)
 
-    # PIO response (user-submitted)
+    # Filing method & delivery
+    filing_method = Column(Enum(FilingMethod), nullable=True)  # how the RTI was filed
+    pio_email = Column(String(255), nullable=True)  # PIO email for email filing
+    filed_at = Column(DateTime, nullable=True)  # when the RTI was actually filed/sent
+    response_deadline = Column(DateTime, nullable=True)  # 30 days after delivery/filing
+
+    # User requests admin to file on their behalf
+    filing_assistance_requested = Column(Boolean, default=False, nullable=False, server_default="false")
+    filing_assistance_requested_at = Column(DateTime, nullable=True)
+    filing_assistance_notes = Column(Text, nullable=True)  # Optional notes from user
+
+    # PIO response (user-submitted) — kept for backward compat; see RTIResponse for detailed tracking
     pio_response_text = Column(Text, nullable=True)
     pio_response_date = Column(DateTime, nullable=True)
     pio_response_satisfied = Column(Boolean, nullable=True)  # True = resolved, False = will appeal
+
+    # Appeal drafts
+    first_appeal_draft = Column(Text, nullable=True)
+    second_appeal_draft = Column(Text, nullable=True)
 
     # PDF
     pdf_url = Column(String(500), nullable=True)
@@ -148,6 +202,8 @@ class RTIApplication(Base):
     user = relationship("User", back_populates="applications")
     payments = relationship("Payment", back_populates="application")
     timeline_events = relationship("TimelineEvent", back_populates="application", order_by="TimelineEvent.created_at")
+    attachments = relationship("Attachment", back_populates="application")
+    responses = relationship("RTIResponse", back_populates="application", order_by="RTIResponse.received_date")
 
 
 class TimelineEvent(Base):
@@ -216,8 +272,28 @@ class TokenUsage(Base):
 
     created_at = Column(DateTime, default=datetime.utcnow)
 
-    # Relationships
+    # Relationship to user who triggered the token usage
     user = relationship("User", back_populates="token_usage")
+
+class Attachment(Base):
+    __tablename__ = "attachments"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    application_id = Column(UUID(as_uuid=True), ForeignKey("rti_applications.id"), nullable=True)
+    filename = Column(String(255), nullable=False)
+    content_type = Column(String(100), nullable=True)
+    s3_key = Column(String(500), nullable=True)
+    url = Column(String(1000), nullable=True)
+    # User-provided short name and description for the uploaded document
+    doc_name = Column(String(255), nullable=True)
+    doc_description = Column(String(1000), nullable=True)
+    # Extracted plain-text content (if available) for LLM context
+    text_content = Column(Text, nullable=True)
+    uploaded_by = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
+    uploaded_at = Column(DateTime, default=datetime.utcnow)
+
+    application = relationship("RTIApplication", back_populates="attachments")
+    uploader = relationship("User")
 
 
 class CreditTransaction(Base):
@@ -379,3 +455,196 @@ class SavedPIOSearch(Base):
 
     # Relationships
     user = relationship("User", back_populates="saved_pio_searches")
+
+
+class Enquiry(Base):
+    __tablename__ = "enquiries"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    name = Column(String(255), nullable=False)
+    organisation = Column(String(255), nullable=True)
+    org_type = Column(String(100), nullable=True)
+    org_size = Column(String(100), nullable=True)
+    services = Column(JSON, nullable=True)
+    budget = Column(String(100), nullable=True)
+    preferred_contact = Column(String(50), nullable=True)
+    email = Column(String(255), nullable=False)
+    phone = Column(String(40), nullable=True)
+    message = Column(Text, nullable=True)
+    status = Column(String(30), default="new")  # new | processed
+    processed_by = Column(String(255), nullable=True)
+    processed_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+
+class SocialReplyLog(Base):
+    """Logs replies posted (or attempted) to social platforms by the marketing agent."""
+    __tablename__ = "social_reply_logs"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    platform = Column(String(50), nullable=False, index=True)  # 'x', 'reddit', etc.
+    post_id = Column(String(200), nullable=False, index=True)
+    username = Column(String(200), nullable=True)
+    reply_text = Column(Text, nullable=False)
+    posted = Column(Boolean, default=False)
+    posted_at = Column(DateTime, nullable=True)
+    meta = Column(JSON, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+
+class ApprovalQueueItem(Base):
+    """Stores candidate replies for human approval before posting."""
+    __tablename__ = "approval_queue"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    platform = Column(String(50), nullable=False)
+    post_id = Column(String(200), nullable=False)
+    username = Column(String(200), nullable=True)
+    original_text = Column(Text, nullable=True)
+    generated_reply = Column(Text, nullable=False)
+    status = Column(String(30), default="pending")  # pending | approved | rejected | posted
+    reviewer = Column(String(255), nullable=True)
+    reviewed_at = Column(DateTime, nullable=True)
+    meta = Column(JSON, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+
+# ── Response Tracking & Reminders ──
+
+class RTIResponse(Base):
+    """
+    Tracks replies/responses received from the PIO for an RTI application.
+    Users can record multiple responses (interim replies, final reply, etc.).
+    """
+    __tablename__ = "rti_responses"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    application_id = Column(UUID(as_uuid=True), ForeignKey("rti_applications.id"), nullable=False)
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
+
+    response_type = Column(String(50), nullable=False)  # "interim" | "final" | "transfer" | "rejection" | "partial"
+    received_date = Column(DateTime, nullable=False)
+    summary = Column(Text, nullable=True)  # User's summary of the response
+    full_text = Column(Text, nullable=True)  # Full response text (if typed/pasted)
+    is_satisfactory = Column(Boolean, nullable=True)  # True = resolved, False = will appeal
+    notes = Column(Text, nullable=True)  # User's private notes
+
+    # Attachment references (comma-separated attachment IDs)
+    attachment_ids = Column(Text, nullable=True)
+
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+    application = relationship("RTIApplication", back_populates="responses")
+    user = relationship("User")
+
+
+class ReminderLog(Base):
+    """
+    Tracks reminders sent to users about pending RTI responses.
+    Prevents duplicate reminders for the same milestone.
+    """
+    __tablename__ = "reminder_logs"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    application_id = Column(UUID(as_uuid=True), ForeignKey("rti_applications.id"), nullable=False)
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
+
+    reminder_type = Column(String(50), nullable=False)  # "30_day" | "45_day" | "60_day" | "appeal_eligible"
+    channel = Column(String(30), nullable=False)  # "email" | "whatsapp" | "sms"
+    sent_at = Column(DateTime, default=datetime.utcnow)
+    status = Column(String(30), default="sent")  # "sent" | "failed" | "skipped"
+    error_message = Column(Text, nullable=True)
+
+    application = relationship("RTIApplication")
+    user = relationship("User")
+
+
+class Lawyer(Base):
+    """
+    Lawyer / RTI Advocate directory – profiles for consultation bookings.
+    """
+    __tablename__ = "lawyers"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    name = Column(String(300), nullable=False)
+    slug = Column(String(300), unique=True, nullable=False, index=True)
+    email = Column(String(320), nullable=True)
+    phone = Column(String(20), nullable=True)
+    city = Column(String(200), nullable=False)
+    state = Column(String(200), nullable=False, index=True)
+    specializations = Column(ARRAY(String), default=[])    # e.g. ["RTI", "Consumer", "Property"]
+    experience_years = Column(Integer, default=0)
+    consultation_fee = Column(Float, default=500.0)          # INR
+    bio = Column(Text, nullable=True)
+    photo_url = Column(Text, nullable=True)
+    google_maps_link = Column(Text, nullable=True)
+    languages = Column(ARRAY(String), default=[])            # e.g. ["Hindi", "English"]
+    is_verified = Column(Boolean, default=False)
+    is_active = Column(Boolean, default=True)
+    rating = Column(Float, default=0.0)
+    total_consultations = Column(Integer, default=0)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+class LawyerBooking(Base):
+    """
+    Tracks consultation bookings with lawyers.
+    """
+    __tablename__ = "lawyer_bookings"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    lawyer_id = Column(UUID(as_uuid=True), ForeignKey("lawyers.id"), nullable=False)
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
+    user_name = Column(String(300), nullable=True)
+    user_email = Column(String(320), nullable=True)
+    user_phone = Column(String(20), nullable=True)
+    amount = Column(Float, nullable=False)
+    status = Column(String(30), default="pending")  # pending | paid | confirmed | completed | cancelled
+    razorpay_order_id = Column(String(100), nullable=True)
+    razorpay_payment_id = Column(String(100), nullable=True)
+    notes = Column(Text, nullable=True)
+    booked_at = Column(DateTime, default=datetime.utcnow)
+    confirmed_at = Column(DateTime, nullable=True)
+
+    lawyer = relationship("Lawyer")
+    user = relationship("User")
+
+
+class BlogPost(Base):
+    """
+    Blog / SEO content engine – stores articles, guides, and tutorials.
+    """
+    __tablename__ = "blog_posts"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    slug = Column(String(255), unique=True, nullable=False, index=True)
+    title = Column(String(500), nullable=False)
+    excerpt = Column(Text, nullable=True)
+    content = Column(Text, nullable=False)          # HTML content
+    category = Column(String(100), nullable=False, index=True)
+    tags = Column(ARRAY(String), default=[])
+    meta_title = Column(String(200), nullable=True)
+    meta_description = Column(String(500), nullable=True)
+    featured_image = Column(Text, nullable=True)
+    author = Column(String(200), default="RTI Mitra Team")
+    status = Column(String(30), default="draft", index=True)  # "draft" | "published"
+    published_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+class NewsletterSubscriber(Base):
+    """
+    Newsletter email subscriptions — captures emails for RTI news updates.
+    """
+    __tablename__ = "newsletter_subscribers"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    email = Column(String(255), unique=True, nullable=False, index=True)
+    name = Column(String(200), nullable=True)
+    is_active = Column(Boolean, default=True)
+    source = Column(String(50), default="footer")   # "footer" | "blog" | "contact" etc.
+    subscribed_at = Column(DateTime, default=datetime.utcnow)
+    unsubscribed_at = Column(DateTime, nullable=True)

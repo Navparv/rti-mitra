@@ -3,7 +3,7 @@ Pydantic schemas for request/response validation.
 """
 
 from pydantic import BaseModel, Field
-from typing import Optional
+from typing import Optional, List
 from datetime import datetime
 from enum import Enum
 
@@ -14,6 +14,17 @@ class LanguageEnum(str, Enum):
     ENGLISH = "English"
     HINDI = "Hindi"
     MARATHI = "Marathi"
+    GUJARATI = "Gujarati"
+    BENGALI = "Bengali"
+    TAMIL = "Tamil"
+    TELUGU = "Telugu"
+    KANNADA = "Kannada"
+    MALAYALAM = "Malayalam"
+    ODIA = "Odia"
+    ASSAMESE = "Assamese"
+    PUNJABI = "Punjabi"
+    KONKANI = "Konkani"
+    MANIPURI = "Manipuri"
 
 
 class ServiceTierEnum(str, Enum):
@@ -36,6 +47,13 @@ class ApplicationStatusEnum(str, Enum):
     CLOSED = "closed"
 
 
+class FilingMethodEnum(str, Enum):
+    SELF = "self"
+    EMAIL = "email"
+    EFILING = "efiling"
+    POST = "post"
+
+
 # ══════════════════════════════════════════
 #  Draft Generation
 # ══════════════════════════════════════════
@@ -53,6 +71,7 @@ class DraftRequest(BaseModel):
     applicant_name: str = Field(..., min_length=2, max_length=255)
     applicant_address: str = Field(..., min_length=5, max_length=1000)
     applicant_phone: Optional[str] = Field(None, max_length=20)
+    attachments: Optional[list[dict]] = None  # Each item: {id, filename, doc_name, doc_description, text_content}
 
 
 class IntentClassification(BaseModel):
@@ -156,8 +175,17 @@ class ApplicationSummary(BaseModel):
     service_tier: ServiceTierEnum
     filed_date: str
     tracking_id: Optional[str] = None
+    courier_service: Optional[str] = None
+    dispatch_notes: Optional[str] = None
+    dispatched_at: Optional[str] = None
     delivery_date: Optional[str] = None
+    filing_method: Optional[str] = None
+    pio_email: Optional[str] = None
+    filed_at: Optional[str] = None
+    response_deadline: Optional[str] = None
     timeline: list[TimelineEventSchema] = []
+    responses: list["RTIResponseSchema"] = []
+    attachments: list["AttachmentSchema"] = []
     generated_draft: Optional[str] = None
     language: Optional[str] = None
     location: Optional[str] = None
@@ -323,3 +351,265 @@ class InvoiceBreakdown(BaseModel):
     gateway_fee: float
     gateway_fee_percent: float
     total_inr: float
+
+
+# ══════════════════════════════════════════
+#  Response Tracking
+# ══════════════════════════════════════════
+
+class RTIResponseSchema(BaseModel):
+    """Schema for a PIO response record."""
+    id: str
+    response_type: str  # "interim" | "final" | "transfer" | "rejection" | "partial"
+    received_date: str
+    summary: Optional[str] = None
+    full_text: Optional[str] = None
+    is_satisfactory: Optional[bool] = None
+    notes: Optional[str] = None
+    attachment_ids: Optional[str] = None
+    created_at: Optional[str] = None
+
+
+class CreateResponseRequest(BaseModel):
+    """Request to record a new PIO response."""
+    response_type: str = Field(..., description="interim | final | transfer | rejection | partial")
+    received_date: str = Field(..., description="Date response was received (YYYY-MM-DD)")
+    summary: Optional[str] = Field(None, max_length=2000)
+    full_text: Optional[str] = Field(None, max_length=50000)
+    is_satisfactory: Optional[bool] = None
+    notes: Optional[str] = Field(None, max_length=5000)
+    attachment_ids: Optional[str] = None
+
+
+class UpdateResponseRequest(BaseModel):
+    """Request to update an existing PIO response."""
+    response_type: Optional[str] = None
+    received_date: Optional[str] = None
+    summary: Optional[str] = None
+    full_text: Optional[str] = None
+    is_satisfactory: Optional[bool] = None
+    notes: Optional[str] = None
+    attachment_ids: Optional[str] = None
+
+
+# ══════════════════════════════════════════
+#  Filing & Delivery
+# ══════════════════════════════════════════
+
+class FileViaEmailRequest(BaseModel):
+    """Request to send RTI via email to PIO."""
+    application_number: str
+    pio_email: str = Field(..., description="PIO's email address")
+    cc_self: bool = True  # CC to user's own email
+    custom_message: Optional[str] = None
+
+
+class SetFilingMethodRequest(BaseModel):
+    """Mark how the user filed their RTI."""
+    filing_method: FilingMethodEnum
+    pio_email: Optional[str] = None
+    filed_date: Optional[str] = None  # YYYY-MM-DD
+
+
+class RequestFilingAssistanceRequest(BaseModel):
+    """User requests RTI Mitra to file the RTI on their behalf."""
+    application_number: str
+    pio_email: Optional[str] = Field(None, description="PIO email if known")
+    notes: Optional[str] = Field(None, max_length=1000, description="Any special instructions")
+    review_draft: bool = Field(False, description="Whether user wants draft reviewed for formatting & grammar before filing")
+
+
+# ══════════════════════════════════════════
+#  Attachment Schema
+# ══════════════════════════════════════════
+
+class AttachmentSchema(BaseModel):
+    """Schema for an attachment record."""
+    id: str
+    filename: str
+    url: Optional[str] = None
+    doc_name: Optional[str] = None
+    doc_description: Optional[str] = None
+    content_type: Optional[str] = None
+    uploaded_at: Optional[str] = None
+
+
+# ══════════════════════════════════════════
+#  Appeal Schemas
+# ══════════════════════════════════════════
+
+class FirstAppealRequest(BaseModel):
+    """Request body for generating a First Appeal under Section 19(1)."""
+    application_number: str
+    appeal_reason: str = Field(
+        ...,
+        description="Why the user is filing an appeal: no_response, partial_response, rejection, excessive_fees, other",
+    )
+    appeal_reason_details: Optional[str] = Field(
+        None,
+        max_length=2000,
+        description="Additional details about why they are appealing",
+    )
+    language: str = Field("English", description="Language for the appeal document")
+
+
+class SecondAppealRequest(BaseModel):
+    """Request body for generating a Second Appeal under Section 19(3)."""
+    application_number: str
+    first_appeal_date: Optional[str] = Field(None, description="Date first appeal was filed (YYYY-MM-DD)")
+    first_appeal_outcome: Optional[str] = Field(None, description="Outcome of the first appeal")
+    appeal_reason: str = Field(
+        ...,
+        description="Why the user is filing a second appeal",
+    )
+    appeal_reason_details: Optional[str] = Field(None, max_length=2000)
+    language: str = Field("English")
+
+
+class AppealResponse(BaseModel):
+    """Response for appeal generation."""
+    appeal_type: str  # "first_appeal" or "second_appeal"
+    application_number: str
+    appeal_draft: str
+    token_usage: Optional[TokenUsageSummary] = None
+
+
+# ── Lawyer Schemas ──
+
+class LawyerCreate(BaseModel):
+    name: str = Field(..., max_length=300)
+    slug: str = Field(..., max_length=300)
+    email: Optional[str] = None
+    phone: Optional[str] = None
+    city: str = Field(..., max_length=200)
+    state: str = Field(..., max_length=200)
+    specializations: Optional[list[str]] = []
+    experience_years: int = 0
+    consultation_fee: float = 500.0
+    bio: Optional[str] = None
+    photo_url: Optional[str] = None
+    google_maps_link: Optional[str] = None
+    languages: Optional[list[str]] = []
+    is_verified: bool = False
+    is_active: bool = True
+
+
+class LawyerUpdate(BaseModel):
+    name: Optional[str] = Field(None, max_length=300)
+    email: Optional[str] = None
+    phone: Optional[str] = None
+    city: Optional[str] = Field(None, max_length=200)
+    state: Optional[str] = Field(None, max_length=200)
+    specializations: Optional[list[str]] = None
+    experience_years: Optional[int] = None
+    consultation_fee: Optional[float] = None
+    bio: Optional[str] = None
+    photo_url: Optional[str] = None
+    google_maps_link: Optional[str] = None
+    languages: Optional[list[str]] = None
+    is_verified: Optional[bool] = None
+    is_active: Optional[bool] = None
+
+
+class LawyerResponse(BaseModel):
+    id: str
+    name: str
+    slug: str
+    email: Optional[str] = None
+    phone: Optional[str] = None
+    city: str
+    state: str
+    specializations: list[str] = []
+    experience_years: int = 0
+    consultation_fee: float = 500.0
+    bio: Optional[str] = None
+    photo_url: Optional[str] = None
+    google_maps_link: Optional[str] = None
+    languages: list[str] = []
+    is_verified: bool = False
+    is_active: bool = True
+    rating: float = 0.0
+    total_consultations: int = 0
+    created_at: Optional[str] = None
+    updated_at: Optional[str] = None
+
+
+class LawyerListResponse(BaseModel):
+    lawyers: list[LawyerResponse]
+    total: int
+    page: int
+    page_size: int
+
+
+class LawyerBookingCreate(BaseModel):
+    lawyer_id: str
+    user_name: Optional[str] = None
+    user_email: Optional[str] = None
+    user_phone: Optional[str] = None
+    notes: Optional[str] = None
+
+
+class LawyerBookingResponse(BaseModel):
+    id: str
+    lawyer_id: str
+    lawyer_name: Optional[str] = None
+    user_name: Optional[str] = None
+    user_email: Optional[str] = None
+    amount: float
+    status: str
+    razorpay_order_id: Optional[str] = None
+    booked_at: Optional[str] = None
+
+
+# ── Blog Schemas ──
+
+class BlogPostCreate(BaseModel):
+    slug: str = Field(..., max_length=255)
+    title: str = Field(..., max_length=500)
+    excerpt: Optional[str] = None
+    content: str
+    category: str = Field(..., max_length=100)
+    tags: Optional[list[str]] = []
+    meta_title: Optional[str] = Field(None, max_length=200)
+    meta_description: Optional[str] = Field(None, max_length=500)
+    featured_image: Optional[str] = None
+    author: str = "RTI Mitra Team"
+    status: str = "draft"
+
+
+class BlogPostUpdate(BaseModel):
+    title: Optional[str] = Field(None, max_length=500)
+    excerpt: Optional[str] = None
+    content: Optional[str] = None
+    category: Optional[str] = Field(None, max_length=100)
+    tags: Optional[list[str]] = None
+    meta_title: Optional[str] = Field(None, max_length=200)
+    meta_description: Optional[str] = Field(None, max_length=500)
+    featured_image: Optional[str] = None
+    author: Optional[str] = None
+    status: Optional[str] = None
+
+
+class BlogPostResponse(BaseModel):
+    id: str
+    slug: str
+    title: str
+    excerpt: Optional[str] = None
+    content: str
+    category: str
+    tags: list[str] = []
+    meta_title: Optional[str] = None
+    meta_description: Optional[str] = None
+    featured_image: Optional[str] = None
+    author: str
+    status: str
+    published_at: Optional[str] = None
+    created_at: Optional[str] = None
+    updated_at: Optional[str] = None
+
+
+class BlogPostListResponse(BaseModel):
+    posts: list[BlogPostResponse]
+    total: int
+    page: int
+    page_size: int

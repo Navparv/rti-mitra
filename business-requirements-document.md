@@ -12,7 +12,7 @@ This **Business Requirements Document (BRD) and Technical Specification** serves
 
 ### **2.1 Core Objectives**
 
-* **Accessibility:** Provide a multilingual interface (Marathi, Hindi, English) for rural and urban users.
+* **Accessibility:** Provide a multilingual interface (Hindi, Marathi, English, Gujarati, Bengali, Tamil, Telugu, Kannada, Malayalam, Odia, Assamese, Punjabi, Konkani, Manipuri) for rural and urban users.
 * **Compliance:** Ensure 100% adherence to the RTI Act formatting to minimize rejections.
 * **Logistics:** Offer a "Last-Mile" service where the platform prints, stamps, and posts the RTI.
 

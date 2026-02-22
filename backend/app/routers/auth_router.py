@@ -5,7 +5,8 @@ Handles Google Sign-In, token refresh, user profile, and logout.
 
 import logging
 import traceback
-from fastapi import APIRouter, HTTPException, Depends, Header
+from datetime import datetime, timedelta
+from fastapi import APIRouter, HTTPException, Depends, Header, BackgroundTasks
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from pydantic import BaseModel
 from typing import Optional
@@ -18,7 +19,11 @@ from app.services.auth_service import (
     create_access_token,
     verify_access_token,
     get_current_user_from_token,
+    create_email_otp,
+    verify_email_otp,
+    get_or_create_email_user,
 )
+from app.services.welcome_email_service import send_otp_email, send_welcome_email
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/auth", tags=["Authentication"])
@@ -34,6 +39,17 @@ class GoogleLoginRequest(BaseModel):
 class PasswordLoginRequest(BaseModel):
     username: str
     password: str
+
+
+class SendOtpRequest(BaseModel):
+    email: str
+    full_name: Optional[str] = None
+    purpose: str = "login"  # "login" or "signup"
+
+
+class VerifyOtpRequest(BaseModel):
+    email: str
+    otp_code: str
 
 
 class AuthResponse(BaseModel):
@@ -95,6 +111,7 @@ async def get_optional_user(
 @router.post("/google", response_model=AuthResponse)
 async def google_login(
     request: GoogleLoginRequest,
+    background_tasks: BackgroundTasks,
     db: AsyncSession = Depends(get_db),
 ):
     """
@@ -115,8 +132,12 @@ async def google_login(
         logger.info(f"Google auth: {google_user.email} ({google_user.full_name})")
 
         # Step 2: Create or update user in DB
-        user = await get_or_create_user(db, google_user)
+        user, is_new = await get_or_create_user(db, google_user)
         await db.commit()
+
+        # Step 2b: Send welcome email for new users
+        if is_new:
+            background_tasks.add_task(send_welcome_email, user.email, user.full_name)
 
         # Step 3: Issue our JWT
         access_token = create_access_token(user)
@@ -179,6 +200,115 @@ async def password_login(
             "email": user.email,
             "picture_url": user.picture_url,
             "auth_provider": user.auth_provider or "local",
+            "is_admin": bool(getattr(user, "is_admin", False)),
+        },
+    )
+
+
+# ── Email OTP Authentication ──
+
+
+@router.post("/send-otp")
+async def send_otp(
+    request: SendOtpRequest,
+    background_tasks: BackgroundTasks,
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    Send a 6-digit OTP to the user's email for login or signup.
+
+    - For signup: requires `full_name`
+    - For login: email only
+    - Rate limited: cannot request new OTP if an unexpired one exists (within last 60s)
+    """
+    email = request.email.lower().strip()
+
+    if not email or "@" not in email:
+        raise HTTPException(status_code=400, detail="Please enter a valid email address")
+
+    # Rate limit: check if there's a very recent OTP (within 60 seconds)
+    from app.models.rti_models import EmailOTP
+    from sqlalchemy import select as sa_select
+
+    recent = await db.execute(
+        sa_select(EmailOTP)
+        .where(
+            EmailOTP.email == email,
+            EmailOTP.is_used == False,
+            EmailOTP.created_at > datetime.utcnow() - timedelta(seconds=60),
+        )
+        .order_by(EmailOTP.created_at.desc())
+    )
+    if recent.scalar_one_or_none():
+        raise HTTPException(
+            status_code=429,
+            detail="Please wait 60 seconds before requesting a new OTP",
+        )
+
+    # For signup, require name
+    if request.purpose == "signup" and not request.full_name:
+        raise HTTPException(status_code=400, detail="Full name is required for signup")
+
+    # Create OTP
+    otp = await create_email_otp(
+        db,
+        email=email,
+        purpose=request.purpose,
+        full_name=request.full_name,
+    )
+    await db.commit()
+
+    # Send OTP email in background
+    background_tasks.add_task(send_otp_email, email, otp.otp_code, request.purpose)
+
+    return {"message": "OTP sent successfully", "email": email}
+
+
+@router.post("/verify-otp", response_model=AuthResponse)
+async def verify_otp_endpoint(
+    request: VerifyOtpRequest,
+    background_tasks: BackgroundTasks,
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    Verify an OTP and authenticate the user.
+
+    - If email user exists: login
+    - If email user is new: create account and send welcome email
+    - Returns JWT token + user data (same format as Google auth)
+    """
+    email = request.email.lower().strip()
+
+    otp = await verify_email_otp(db, email, request.otp_code)
+    if not otp:
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid or expired OTP. Please try again.",
+        )
+
+    # Get or create user
+    user, is_new = await get_or_create_email_user(
+        db,
+        email=email,
+        full_name=otp.full_name,
+    )
+    await db.commit()
+
+    # Welcome email for new users
+    if is_new:
+        background_tasks.add_task(send_welcome_email, user.email, user.full_name)
+
+    # Issue JWT
+    access_token = create_access_token(user)
+
+    return AuthResponse(
+        access_token=access_token,
+        user={
+            "id": str(user.id),
+            "full_name": user.full_name,
+            "email": user.email,
+            "picture_url": user.picture_url,
+            "auth_provider": user.auth_provider or "email",
             "is_admin": bool(getattr(user, "is_admin", False)),
         },
     )

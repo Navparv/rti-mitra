@@ -1,0 +1,19 @@
+Welcome to {{ BRAND_NAME }}, {{ first_name }}!
+
+You've just joined India's non-profit RTI filing platform.
+
+Here's how to get started:
+1. Draft your first RTI - Tell us your complaint in any language
+2. Find the right PIO - Our AI identifies the correct officer
+3. Download or we post it - Get the PDF or choose full-service delivery
+
+Your first draft is FREE!
+
+Helpful resources:
+- Learn about RTI: {{ SITE_URL }}/learn
+- Browse FAQs: {{ SITE_URL }}/faq
+- RTI Templates: {{ SITE_URL }}/templates
+- State Filing Guides: {{ SITE_URL }}/guides
+
+Happy filing!
+The {{ BRAND_NAME }} Team

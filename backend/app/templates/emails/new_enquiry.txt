@@ -1,0 +1,17 @@
+New enterprise enquiry received
+
+Name: {{ enquiry.name }}
+Organisation: {{ enquiry.organisation or 'N/A' }}
+Organisation type: {{ enquiry.org_type or 'N/A' }}
+Organisation size: {{ enquiry.org_size or 'N/A' }}
+Services: {{ enquiry.services | join(', ') if enquiry.services else 'N/A' }}
+Budget: {{ enquiry.budget or 'N/A' }}
+Preferred contact: {{ enquiry.preferred_contact or 'Email' }}
+
+Contact email: {{ enquiry.email }}
+Phone: {{ enquiry.phone or 'N/A' }}
+
+Message:
+{{ enquiry.message or '' }}
+
+Received at: {{ enquiry.created_at or '' }}

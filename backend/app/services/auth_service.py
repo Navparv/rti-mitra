@@ -19,8 +19,11 @@ from google.auth.transport import requests as google_requests
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+import random
+import string
+
 from app.config import settings
-from app.models.rti_models import User
+from app.models.rti_models import User, EmailOTP
 
 import logging
 
@@ -76,10 +79,11 @@ async def verify_google_token(credential: str) -> GoogleUser:
 #  User Upsert (Create or Login)
 # ═══════════════════════════════════════════
 
-async def get_or_create_user(db: AsyncSession, google_user: GoogleUser) -> User:
+async def get_or_create_user(db: AsyncSession, google_user: GoogleUser) -> tuple:
     """
     Find user by Google ID or email. Create new user if not found.
     Updates picture and name on every login for freshness.
+    Returns (user, is_new_user) tuple.
     """
     # First, try to find by google_id
     result = await db.execute(
@@ -96,9 +100,9 @@ async def get_or_create_user(db: AsyncSession, google_user: GoogleUser) -> User:
         user.picture_url = google_user.picture_url
         user.updated_at = datetime.utcnow()
         await db.flush()
-        return user
+        return user, False
 
-    # Try to find by email (might have signed up via phone before)
+    # Try to find by email (might have signed up via email OTP before)
     result = await db.execute(
         select(User).where(User.email == google_user.email)
     )
@@ -114,7 +118,7 @@ async def get_or_create_user(db: AsyncSession, google_user: GoogleUser) -> User:
         user.updated_at = datetime.utcnow()
         await db.flush()
         logger.info(f"Linked Google account for user {user.email} (ID: {user.id})")
-        return user
+        return user, False
 
     # Brand new user — create
     user = User(
@@ -128,8 +132,136 @@ async def get_or_create_user(db: AsyncSession, google_user: GoogleUser) -> User:
     )
     db.add(user)
     await db.flush()
-    logger.info(f"Created new user {user.email} (ID: {user.id})")   
-    return user
+    logger.info(f"Created new user {user.email} (ID: {user.id})")
+    return user, True
+
+
+# ═══════════════════════════════════════════
+#  Email OTP Authentication
+# ═══════════════════════════════════════════
+
+def generate_otp() -> str:
+    """Generate a 6-digit numeric OTP."""
+    return "".join(random.choices(string.digits, k=6))
+
+
+async def create_email_otp(
+    db: AsyncSession,
+    email: str,
+    purpose: str = "login",
+    full_name: str | None = None,
+) -> EmailOTP:
+    """
+    Create and store an OTP for the given email.
+    Invalidates any previous unused OTPs for the same email+purpose.
+    Returns the new OTP record.
+    """
+    from sqlalchemy import update
+
+    # Invalidate old unused OTPs
+    await db.execute(
+        update(EmailOTP)
+        .where(EmailOTP.email == email, EmailOTP.purpose == purpose, EmailOTP.is_used == False)
+        .values(is_used=True)
+    )
+
+    otp_code = generate_otp()
+    expires_at = datetime.utcnow() + timedelta(minutes=10)
+
+    otp = EmailOTP(
+        id=uuid.uuid4(),
+        email=email.lower().strip(),
+        otp_code=otp_code,
+        purpose=purpose,
+        full_name=full_name,
+        expires_at=expires_at,
+    )
+    db.add(otp)
+    await db.flush()
+    logger.info(f"Created OTP for {email} (purpose={purpose})")
+    return otp
+
+
+async def verify_email_otp(
+    db: AsyncSession,
+    email: str,
+    otp_code: str,
+) -> EmailOTP | None:
+    """
+    Verify an OTP for the given email.
+    Returns the OTP record if valid, None if invalid/expired.
+    Increments attempt counter; marks used on success.
+    """
+    result = await db.execute(
+        select(EmailOTP)
+        .where(
+            EmailOTP.email == email.lower().strip(),
+            EmailOTP.is_used == False,
+            EmailOTP.expires_at > datetime.utcnow(),
+        )
+        .order_by(EmailOTP.created_at.desc())
+    )
+    otp = result.scalar_one_or_none()
+
+    if not otp:
+        logger.warning(f"No valid OTP found for {email}")
+        return None
+
+    # Too many attempts
+    if otp.attempts >= 5:
+        logger.warning(f"OTP max attempts reached for {email}")
+        otp.is_used = True
+        await db.flush()
+        return None
+
+    otp.attempts += 1
+    await db.flush()
+
+    if otp.otp_code != otp_code:
+        logger.warning(f"Invalid OTP attempt for {email} (attempt {otp.attempts})")
+        return None
+
+    # Success — mark as used
+    otp.is_used = True
+    await db.flush()
+    logger.info(f"OTP verified for {email}")
+    return otp
+
+
+async def get_or_create_email_user(
+    db: AsyncSession,
+    email: str,
+    full_name: str | None = None,
+) -> tuple:
+    """
+    Find or create a user by email (for OTP auth).
+    Returns (user, is_new_user).
+    """
+    result = await db.execute(
+        select(User).where(User.email == email.lower().strip())
+    )
+    user = result.scalar_one_or_none()
+
+    if user:
+        user.updated_at = datetime.utcnow()
+        # Update name if provided and user doesn't have one
+        if full_name and (not user.full_name or user.full_name.startswith("User ")):
+            user.full_name = full_name
+        await db.flush()
+        return user, False
+
+    # New user
+    user = User(
+        id=uuid.uuid4(),
+        full_name=full_name or f"User {email.split('@')[0]}",
+        email=email.lower().strip(),
+        auth_provider="email",
+        is_active=True,
+    )
+    db.add(user)
+    await db.flush()
+    logger.info(f"Created email user {user.email} (ID: {user.id})")
+    return user, True
 
 
 # ═══════════════════════════════════════════
@@ -177,17 +309,19 @@ def create_access_token(user: User) -> str:
     This is OUR token, not Google's — used for all subsequent API calls.
     """
     now = datetime.now(timezone.utc)
+    iat = int(now.timestamp())
+    exp = int((now + timedelta(hours=settings.JWT_EXPIRY_HOURS)).timestamp())
     payload = {
         "sub": str(user.id),
         "email": user.email,
         "name": user.full_name,
         "picture": user.picture_url or "",
         "is_admin": bool(getattr(user, "is_admin", False)),
-        "iat": now,
-        "exp": now + timedelta(hours=settings.JWT_EXPIRY_HOURS),
+        "iat": iat,
+        "exp": exp,
         "iss": "rti-mitra",
     }
-    logger.info(f"Issuing JWT for user {user.email} (ID: {user.id}), expires at {payload['exp']}")
+    logger.info(f"Issuing JWT for user {user.email} (ID: {user.id}), expires_at={exp}")
     return jwt.encode(payload, settings.JWT_SECRET_KEY, algorithm=settings.JWT_ALGORITHM)
 
 

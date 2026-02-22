@@ -30,6 +30,80 @@ _FONT_URLS = {
         "https://cdn.jsdelivr.net/gh/notofonts/devanagari@main/fonts/NotoSansDevanagari/hinted/ttf/NotoSansDevanagari-Bold.ttf",
         "https://github.com/google/fonts/raw/main/ofl/notosansdevanagari/static/NotoSansDevanagari-Bold.ttf",
     ],
+
+    # Other Noto Sans families (regular + bold) — try noto-fonts repo then jsdelivr
+    "NotoSansBengali-Regular.ttf": [
+        "https://raw.githubusercontent.com/googlefonts/noto-fonts/main/hinted/ttf/NotoSansBengali/NotoSansBengali-Regular.ttf",
+        "https://cdn.jsdelivr.net/gh/googlefonts/noto-fonts@main/hinted/ttf/NotoSansBengali/NotoSansBengali-Regular.ttf",
+    ],
+    "NotoSansBengali-Bold.ttf": [
+        "https://raw.githubusercontent.com/googlefonts/noto-fonts/main/hinted/ttf/NotoSansBengali/NotoSansBengali-Bold.ttf",
+        "https://cdn.jsdelivr.net/gh/googlefonts/noto-fonts@main/hinted/ttf/NotoSansBengali/NotoSansBengali-Bold.ttf",
+    ],
+    "NotoSansGurmukhi-Regular.ttf": [
+        "https://raw.githubusercontent.com/googlefonts/noto-fonts/main/hinted/ttf/NotoSansGurmukhi/NotoSansGurmukhi-Regular.ttf",
+        "https://cdn.jsdelivr.net/gh/googlefonts/noto-fonts@main/hinted/ttf/NotoSansGurmukhi/NotoSansGurmukhi-Regular.ttf",
+    ],
+    "NotoSansGurmukhi-Bold.ttf": [
+        "https://raw.githubusercontent.com/googlefonts/noto-fonts/main/hinted/ttf/NotoSansGurmukhi/NotoSansGurmukhi-Bold.ttf",
+        "https://cdn.jsdelivr.net/gh/googlefonts/noto-fonts@main/hinted/ttf/NotoSansGurmukhi/NotoSansGurmukhi-Bold.ttf",
+    ],
+    "NotoSansGujarati-Regular.ttf": [
+        "https://raw.githubusercontent.com/googlefonts/noto-fonts/main/hinted/ttf/NotoSansGujarati/NotoSansGujarati-Regular.ttf",
+        "https://cdn.jsdelivr.net/gh/googlefonts/noto-fonts@main/hinted/ttf/NotoSansGujarati/NotoSansGujarati-Regular.ttf",
+    ],
+    "NotoSansGujarati-Bold.ttf": [
+        "https://raw.githubusercontent.com/googlefonts/noto-fonts/main/hinted/ttf/NotoSansGujarati/NotoSansGujarati-Bold.ttf",
+        "https://cdn.jsdelivr.net/gh/googlefonts/noto-fonts@main/hinted/ttf/NotoSansGujarati/NotoSansGujarati-Bold.ttf",
+    ],
+    "NotoSansOriya-Regular.ttf": [
+        "https://raw.githubusercontent.com/googlefonts/noto-fonts/main/hinted/ttf/NotoSansOriya/NotoSansOriya-Regular.ttf",
+        "https://cdn.jsdelivr.net/gh/googlefonts/noto-fonts@main/hinted/ttf/NotoSansOriya/NotoSansOriya-Regular.ttf",
+    ],
+    "NotoSansOriya-Bold.ttf": [
+        "https://raw.githubusercontent.com/googlefonts/noto-fonts/main/hinted/ttf/NotoSansOriya/NotoSansOriya-Bold.ttf",
+        "https://cdn.jsdelivr.net/gh/googlefonts/noto-fonts@main/hinted/ttf/NotoSansOriya/NotoSansOriya-Bold.ttf",
+    ],
+    "NotoSansTamil-Regular.ttf": [
+        "https://raw.githubusercontent.com/googlefonts/noto-fonts/main/hinted/ttf/NotoSansTamil/NotoSansTamil-Regular.ttf",
+        "https://cdn.jsdelivr.net/gh/googlefonts/noto-fonts@main/hinted/ttf/NotoSansTamil/NotoSansTamil-Regular.ttf",
+    ],
+    "NotoSansTamil-Bold.ttf": [
+        "https://raw.githubusercontent.com/googlefonts/noto-fonts/main/hinted/ttf/NotoSansTamil/NotoSansTamil-Bold.ttf",
+        "https://cdn.jsdelivr.net/gh/googlefonts/noto-fonts@main/hinted/ttf/NotoSansTamil/NotoSansTamil-Bold.ttf",
+    ],
+    "NotoSansTelugu-Regular.ttf": [
+        "https://raw.githubusercontent.com/googlefonts/noto-fonts/main/hinted/ttf/NotoSansTelugu/NotoSansTelugu-Regular.ttf",
+        "https://cdn.jsdelivr.net/gh/googlefonts/noto-fonts@main/hinted/ttf/NotoSansTelugu/NotoSansTelugu-Regular.ttf",
+    ],
+    "NotoSansTelugu-Bold.ttf": [
+        "https://raw.githubusercontent.com/googlefonts/noto-fonts/main/hinted/ttf/NotoSansTelugu/NotoSansTelugu-Bold.ttf",
+        "https://cdn.jsdelivr.net/gh/googlefonts/noto-fonts@main/hinted/ttf/NotoSansTelugu/NotoSansTelugu-Bold.ttf",
+    ],
+    "NotoSansKannada-Regular.ttf": [
+        "https://raw.githubusercontent.com/googlefonts/noto-fonts/main/hinted/ttf/NotoSansKannada/NotoSansKannada-Regular.ttf",
+        "https://cdn.jsdelivr.net/gh/googlefonts/noto-fonts@main/hinted/ttf/NotoSansKannada/NotoSansKannada-Regular.ttf",
+    ],
+    "NotoSansKannada-Bold.ttf": [
+        "https://raw.githubusercontent.com/googlefonts/noto-fonts/main/hinted/ttf/NotoSansKannada/NotoSansKannada-Bold.ttf",
+        "https://cdn.jsdelivr.net/gh/googlefonts/noto-fonts@main/hinted/ttf/NotoSansKannada/NotoSansKannada-Bold.ttf",
+    ],
+    "NotoSansMalayalam-Regular.ttf": [
+        "https://raw.githubusercontent.com/googlefonts/noto-fonts/main/hinted/ttf/NotoSansMalayalam/NotoSansMalayalam-Regular.ttf",
+        "https://cdn.jsdelivr.net/gh/googlefonts/noto-fonts@main/hinted/ttf/NotoSansMalayalam/NotoSansMalayalam-Regular.ttf",
+    ],
+    "NotoSansMalayalam-Bold.ttf": [
+        "https://raw.githubusercontent.com/googlefonts/noto-fonts/main/hinted/ttf/NotoSansMalayalam/NotoSansMalayalam-Bold.ttf",
+        "https://cdn.jsdelivr.net/gh/googlefonts/noto-fonts@main/hinted/ttf/NotoSansMalayalam/NotoSansMalayalam-Bold.ttf",
+    ],
+    "NotoSansMeeteiMayek-Regular.ttf": [
+        "https://raw.githubusercontent.com/googlefonts/noto-fonts/main/hinted/ttf/NotoSansMeeteiMayek/NotoSansMeeteiMayek-Regular.ttf",
+        "https://cdn.jsdelivr.net/gh/googlefonts/noto-fonts@main/hinted/ttf/NotoSansMeeteiMayek/NotoSansMeeteiMayek-Regular.ttf",
+    ],
+    "NotoSansMeeteiMayek-Bold.ttf": [
+        "https://raw.githubusercontent.com/googlefonts/noto-fonts/main/hinted/ttf/NotoSansMeeteiMayek/NotoSansMeeteiMayek-Bold.ttf",
+        "https://cdn.jsdelivr.net/gh/googlefonts/noto-fonts@main/hinted/ttf/NotoSansMeeteiMayek/NotoSansMeeteiMayek-Bold.ttf",
+    ],
 }
 
 # System font fallback paths (Mangal on Windows, Noto on Linux)
@@ -152,3 +226,94 @@ def register_devanagari_fonts() -> bool:
         logger.error(f"Failed to register Devanagari fonts: {e}")
         _devanagari_available = False
         return False
+
+
+def register_indic_fonts() -> dict:
+    """
+    Attempt to register a set of Indic Noto fonts if available in the
+    `backend/app/fonts` directory or installed on the system.
+
+    Returns a mapping of script keys to registered font family names.
+    Example: {"devanagari": "NotoDevanagari", "bengali": "NotoBengali", ...}
+    """
+    registered = {}
+    FONTS_DIR.mkdir(parents=True, exist_ok=True)
+
+    # Map logical script -> expected font base name
+    families = {
+        "devanagari": "NotoSansDevanagari",
+        "bengali": "NotoSansBengali",
+        "gurmukhi": "NotoSansGurmukhi",
+        "gujarati": "NotoSansGujarati",
+        "oriya": "NotoSansOriya",
+        "tamil": "NotoSansTamil",
+        "telugu": "NotoSansTelugu",
+        "kannada": "NotoSansKannada",
+        "malayalam": "NotoSansMalayalam",
+        "meetei": "NotoSansMeeteiMayek",
+    }
+
+    for key, base in families.items():
+        regular = FONTS_DIR / f"{base}-Regular.ttf"
+        bold = FONTS_DIR / f"{base}-Bold.ttf"
+
+        reg_path = None
+        bold_path = None
+        if regular.exists():
+            reg_path = str(regular)
+            bold_path = str(bold) if bold.exists() else reg_path
+        else:
+            # Try to find system-installed font files with common paths
+            # Keep this lightweight — do not hard-fail if missing
+            possible = [
+                f"/usr/share/fonts/truetype/{base}/{base}-Regular.ttf",
+                f"/usr/share/fonts/truetype/{base}.ttf",
+            ]
+            for p in possible:
+                if os.path.exists(p):
+                    reg_path = p
+                    bold_path = p
+                    break
+
+        if not reg_path:
+            # Attempt to download the font files from known URLs
+            regular_filename = f"{base}-Regular.ttf"
+            bold_filename = f"{base}-Bold.ttf"
+            try:
+                r_ok = _download_font(regular_filename, regular)
+                b_ok = _download_font(bold_filename, bold)
+                if r_ok:
+                    reg_path = str(regular)
+                    bold_path = str(bold) if b_ok and bold.exists() else reg_path
+                else:
+                    logger.debug(f"Font not found for {base}; skipping registration.")
+                    continue
+            except Exception as e:
+                logger.debug(f"Download attempt failed for {base}: {e}")
+                continue
+
+        family_name = base.replace("NotoSans", "Noto")
+        try:
+            pdfmetrics.registerFont(TTFont(family_name, reg_path))
+            pdfmetrics.registerFont(TTFont(family_name + "-Bold", bold_path))
+            pdfmetrics.registerFontFamily(
+                family_name,
+                normal=family_name,
+                bold=family_name + "-Bold",
+            )
+            # Store both family name and actual file path for rendering fallbacks
+            registered[key] = {"family": family_name, "path": reg_path}
+            logger.info(f"Registered font family {family_name} for script {key}")
+        except Exception as e:
+            logger.warning(f"Failed to register {base} fonts: {e}")
+
+    # Ensure devanagari is available via existing helper
+    if register_devanagari_fonts():
+        # Find the cached devanagari files if present
+        reg = FONTS_DIR / "NotoSansDevanagari-Regular.ttf"
+        if reg.exists():
+            registered.setdefault("devanagari", {"family": "NotoDevanagari", "path": str(reg)})
+        else:
+            registered.setdefault("devanagari", {"family": "NotoDevanagari", "path": None})
+
+    return registered

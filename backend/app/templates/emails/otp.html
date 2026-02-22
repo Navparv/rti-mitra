@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Your Verification Code — {{ BRAND_NAME }}{% endblock %}
+{% block body %}
+<div style="text-align:center;">
+<h2 style="margin:0 0 8px;color:#1e293b;font-size:20px;">Your Verification Code</h2>
+<p style="margin:0 0 24px;color:#64748b;font-size:14px;">Use this code to {{ action }} {{ BRAND_NAME }}</p>
+
+<div style="display:inline-block;background:#f1f5f9;border:2px dashed #cbd5e1;border-radius:12px;padding:20px 48px;margin:0 0 24px;">
+<span style="font-size:36px;font-weight:800;letter-spacing:8px;color:#2563eb;font-family:monospace;">{{ otp_code }}</span>
+</div>
+
+<p style="margin:0 0 4px;color:#64748b;font-size:13px;">This code expires in <strong style="color:#1e293b;">10 minutes</strong></p>
+<p style="margin:0;color:#94a3b8;font-size:12px;">If you didn't request this code, you can safely ignore this email.</p>
+</div>
+{% endblock %}

@@ -1,0 +1,104 @@
+{% extends "base.html" %}
+{% block title %}Welcome to {{ BRAND_NAME }}, {{ first_name }}!{% endblock %}
+{% block body %}
+<h2 style="margin:0 0 4px;color:#1e293b;font-size:22px;">Welcome, {{ first_name }}!</h2>
+<p style="margin:0 0 24px;color:#64748b;font-size:15px;line-height:1.6;">
+You've just joined <strong style="color:#1e293b;">India's non-profit RTI filing platform</strong>.
+We're thrilled to have you! Here's everything you need to start holding the government accountable.
+</p>
+
+<!-- Quick-start steps -->
+<table width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:28px;">
+<tr><td style="padding:16px;background:#eff6ff;border-radius:12px;border:1px solid #dbeafe;">
+  <table width="100%" cellpadding="0" cellspacing="0">
+
+  <tr><td style="padding:8px 0;">
+    <table cellpadding="0" cellspacing="0"><tr>
+    <td style="width:36px;height:36px;background:#2563eb;border-radius:10px;text-align:center;vertical-align:middle;color:#fff;font-weight:bold;font-size:15px;">1</td>
+    <td style="padding-left:14px;">
+      <p style="margin:0;font-size:14px;font-weight:600;color:#1e293b;">Draft Your First RTI</p>
+      <p style="margin:2px 0 0;font-size:13px;color:#64748b;">Tell us your complaint in Hindi, Tamil, Bengali or any of our 14 supported languages. AI does the rest.</p>
+    </td></tr></table>
+  </td></tr>
+
+  <tr><td style="padding:8px 0;">
+    <table cellpadding="0" cellspacing="0"><tr>
+    <td style="width:36px;height:36px;background:#0891b2;border-radius:10px;text-align:center;vertical-align:middle;color:#fff;font-weight:bold;font-size:15px;">2</td>
+    <td style="padding-left:14px;">
+      <p style="margin:0;font-size:14px;font-weight:600;color:#1e293b;">Find the Right PIO</p>
+      <p style="margin:2px 0 0;font-size:13px;color:#64748b;">Our AI identifies the correct Public Information Officer for your complaint. No research needed.</p>
+    </td></tr></table>
+  </td></tr>
+
+  <tr><td style="padding:8px 0;">
+    <table cellpadding="0" cellspacing="0"><tr>
+    <td style="width:36px;height:36px;background:#059669;border-radius:10px;text-align:center;vertical-align:middle;color:#fff;font-weight:bold;font-size:15px;">3</td>
+    <td style="padding-left:14px;">
+      <p style="margin:0;font-size:14px;font-weight:600;color:#1e293b;">Download or We Post It</p>
+      <p style="margin:2px 0 0;font-size:13px;color:#64748b;">Get a PDF instantly, or let us handle printing, court fee stamp &amp; Registered Post delivery.</p>
+    </td></tr></table>
+  </td></tr>
+
+  </table>
+</td></tr></table>
+
+<!-- CTA -->
+<div style="text-align:center;margin-bottom:28px;">
+<a href="{{ SITE_URL }}/draft" style="display:inline-block;background:#2563eb;color:#fff;padding:14px 40px;border-radius:50px;font-size:15px;font-weight:600;text-decoration:none;box-shadow:0 4px 14px rgba(37,99,235,0.3);">
+Draft Your First RTI — It's Free!
+</a>
+</div>
+
+<!-- Divider -->
+<hr style="border:none;border-top:1px solid #e2e8f0;margin:0 0 24px;">
+
+<!-- Helpful Links -->
+<h3 style="margin:0 0 16px;color:#1e293b;font-size:16px;">Helpful Resources</h3>
+<table width="100%" cellpadding="0" cellspacing="0">
+<tr>
+<td width="50%" style="padding:8px 8px 8px 0;vertical-align:top;">
+  <a href="{{ SITE_URL }}/learn" style="display:block;padding:14px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;text-decoration:none;">
+    <p style="margin:0;font-size:13px;font-weight:600;color:#1e293b;">Learn About RTI</p>
+    <p style="margin:4px 0 0;font-size:12px;color:#64748b;">Complete guide to the RTI Act 2005</p>
+  </a>
+</td>
+<td width="50%" style="padding:8px 0 8px 8px;vertical-align:top;">
+  <a href="{{ SITE_URL }}/faq" style="display:block;padding:14px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;text-decoration:none;">
+    <p style="margin:0;font-size:13px;font-weight:600;color:#1e293b;">FAQs</p>
+    <p style="margin:4px 0 0;font-size:12px;color:#64748b;">30+ answers to common questions</p>
+  </a>
+</td>
+</tr>
+<tr>
+<td width="50%" style="padding:8px 8px 8px 0;vertical-align:top;">
+  <a href="{{ SITE_URL }}/templates" style="display:block;padding:14px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;text-decoration:none;">
+    <p style="margin:0;font-size:13px;font-weight:600;color:#1e293b;">RTI Templates</p>
+    <p style="margin:4px 0 0;font-size:12px;color:#64748b;">Ready-made templates for common RTIs</p>
+  </a>
+</td>
+<td width="50%" style="padding:8px 0 8px 8px;vertical-align:top;">
+  <a href="{{ SITE_URL }}/guides" style="display:block;padding:14px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;text-decoration:none;">
+    <p style="margin:0;font-size:13px;font-weight:600;color:#1e293b;">State Guides</p>
+    <p style="margin:4px 0 0;font-size:12px;color:#64748b;">Filing info for all 28 states &amp; 8 UTs</p>
+  </a>
+</td>
+</tr>
+</table>
+
+<!-- Did you know -->
+<div style="margin-top:24px;padding:16px;background:#fef3c7;border:1px solid #fde68a;border-radius:10px;">
+<p style="margin:0;font-size:13px;color:#92400e;">
+<strong>Did you know?</strong> Under the RTI Act, every public authority must respond within <strong>30 days</strong>.
+If they don't, you can file a First Appeal — and {{ BRAND_NAME }} generates that for you too!
+</p>
+</div>
+
+<p style="margin:24px 0 0;color:#64748b;font-size:14px;line-height:1.6;">
+Happy filing! If you need any help, just reply to this email or visit our
+<a href="{{ SITE_URL }}/contact" style="color:#2563eb;text-decoration:none;">contact page</a>.
+</p>
+<p style="margin:16px 0 0;color:#1e293b;font-size:14px;font-weight:600;">
+— The {{ BRAND_NAME }} Team
+</p>
+{% endblock %}
+{% block footer_text %}You received this email because you signed up for {{ BRAND_NAME }}.{% endblock %}

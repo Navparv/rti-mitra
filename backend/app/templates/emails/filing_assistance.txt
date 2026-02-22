@@ -1,0 +1,13 @@
+Filing Assistance Requested
+
+User {{ user_full_name }} ({{ user_email }}) has requested filing assistance.
+
+Application: {{ application_number }}
+Department: {{ department }}
+State: {{ state }}, District: {{ district }}
+PIO Email: {{ pio_email }}
+Review Draft: {{ review_draft }}
+Notes: {{ notes }}
+
+Please review in the Admin > File on Behalf tab.
+{{ SITE_URL }}/admin

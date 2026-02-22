@@ -322,7 +322,8 @@ async def create_credit_order(
             import razorpay
             if settings.RAZORPAY_KEY_ID and settings.RAZORPAY_KEY_SECRET:
                 client = razorpay.Client(auth=(settings.RAZORPAY_KEY_ID, settings.RAZORPAY_KEY_SECRET))
-        except Exception:
+        except Exception as e:
+            logger.warning(f"Razorpay client initialization failed — running in dev mode with mock orders: {e}")
             pass
 
         if client:
