@@ -1,5 +1,5 @@
 """
-RTI Mitra — Appeal Router
+Navparv — Appeal Router
 Generates First Appeal (Section 19(1)) and Second Appeal (Section 19(3)) drafts.
 Requires authentication and an existing RTI application.
 """

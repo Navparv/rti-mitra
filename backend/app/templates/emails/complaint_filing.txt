@@ -1,0 +1,22 @@
+Respected Sir/Madam,
+
+I am writing to formally submit the following complaint for your kind attention and necessary action.
+
+Complaint Reference: {{ complaint_id }}
+Complainant: {{ complainant_name }}
+Against: {{ against_entity }}
+Category: {{ complaint_type }}
+
+---
+{{ complaint_content }}
+---
+
+The complete complaint document is attached as a PDF for your records.
+
+I request you to kindly acknowledge receipt of this complaint and take appropriate action at the earliest.
+
+Thanking you,
+{{ complainant_name }}
+
+---
+This complaint was generated and filed via {{ BRAND_NAME }} ({{ SITE_URL }})

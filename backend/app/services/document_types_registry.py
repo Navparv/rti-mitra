@@ -1,0 +1,1080 @@
+"""
+Navparv — Unified Document Types Registry
+
+A comprehensive registry of all legal document types with:
+- Categories for organization (litigation, consumer, agreements, etc.)
+- Full form field definitions for each document type
+- AI prompt hints for generation
+- Court/forum information
+
+This replaces the separate legal_templates and document_generator registries.
+"""
+
+from docx.shared import RGBColor
+from typing import Optional
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#  Category Definitions — Matches the Legal Templates Page design
+# ═══════════════════════════════════════════════════════════════════════════════
+
+DOCUMENT_CATEGORIES = {
+    "litigation": {
+        "id": "litigation",
+        "label": "Litigation Templates",
+        "icon": "⚖️",
+        "color": "violet",
+        "description": "Court filings: bail applications, written statements, writ petitions",
+        "accent": "#7c3aed",
+        "accent_light": "#ede9fe",
+    },
+    "consumer": {
+        "id": "consumer",
+        "label": "Consumer Complaints",
+        "icon": "🛒",
+        "color": "emerald",
+        "description": "Consumer Protection Act complaints and appeals",
+        "accent": "#059669",
+        "accent_light": "#d1fae5",
+    },
+    "agreements": {
+        "id": "agreements",
+        "label": "Agreements & Deeds",
+        "icon": "📋",
+        "color": "blue",
+        "description": "Rent, sale, partnership, service agreements",
+        "accent": "#2563eb",
+        "accent_light": "#dbeafe",
+    },
+    "affidavits_poa": {
+        "id": "affidavits_poa",
+        "label": "Affidavits & Power of Attorney",
+        "icon": "📜",
+        "color": "amber",
+        "description": "Sworn statements, GPA, SPA, Vakalatnama",
+        "accent": "#d97706",
+        "accent_light": "#fef3c7",
+    },
+    "notices": {
+        "id": "notices",
+        "label": "Legal Notices & Demands",
+        "icon": "📬",
+        "color": "red",
+        "description": "Cheque bounce, eviction, recovery notices",
+        "accent": "#dc2626",
+        "accent_light": "#fecaca",
+    },
+    "arbitration": {
+        "id": "arbitration",
+        "label": "Arbitration & Mediation",
+        "icon": "🤝",
+        "color": "teal",
+        "description": "Arbitration notices, statements of claim",
+        "accent": "#0d9488",
+        "accent_light": "#ccfbf1",
+    },
+    "employment": {
+        "id": "employment",
+        "label": "Employment & HR",
+        "icon": "💼",
+        "color": "indigo",
+        "description": "Offer letters, NDAs, employment agreements",
+        "accent": "#4f46e5",
+        "accent_light": "#e0e7ff",
+    },
+    "property": {
+        "id": "property",
+        "label": "Property & Succession",
+        "icon": "🏠",
+        "color": "rose",
+        "description": "Gift deeds, wills, property transfers",
+        "accent": "#e11d48",
+        "accent_light": "#ffe4e6",
+    },
+}
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#  Field Definitions — Reusable field templates
+# ═══════════════════════════════════════════════════════════════════════════════
+
+def _person_fields(prefix: str, label: str, include_id: bool = False, include_relation: bool = False) -> list[dict]:
+    """Generate standard person information fields."""
+    fields = [
+        {"name": f"{prefix}_name", "label": f"{label} Full Name", "type": "text", "required": True},
+        {"name": f"{prefix}_father", "label": f"{label}'s Father / Spouse Name", "type": "text", "required": True},
+        {"name": f"{prefix}_age", "label": f"{label}'s Age", "type": "number", "required": False},
+        {"name": f"{prefix}_address", "label": f"{label}'s Address", "type": "textarea", "required": True},
+    ]
+    if include_relation:
+        fields.insert(1, {"name": f"{prefix}_relation", "label": f"Relationship with {label}", "type": "text", "required": False})
+    if include_id:
+        fields.append({"name": f"{prefix}_id", "label": f"{label}'s PAN / Aadhaar (last 4 digits)", "type": "text", "required": False})
+    return fields
+
+
+def _advocate_fields() -> list[dict]:
+    return [
+        {"name": "advocate_name", "label": "Advocate Name", "type": "text", "required": False},
+        {"name": "advocate_enrollment", "label": "Bar Council Enrollment No.", "type": "text", "required": False},
+        {"name": "advocate_mobile", "label": "Advocate Mobile", "type": "text", "required": False},
+    ]
+
+
+def _court_fields(court_type: str = "District Court") -> list[dict]:
+    return [
+        {"name": "court_name", "label": "Court / Forum Name", "type": "text", "required": True},
+        {"name": "court_type", "label": "Court Type", "type": "select", "required": False,
+         "options": ["District Court", "Sessions Court", "High Court", "Supreme Court", "Consumer Commission", "Tribunal", "Magistrate Court", "Other"],
+         "default": court_type},
+    ]
+
+
+def _case_fields() -> list[dict]:
+    return [
+        {"name": "case_number", "label": "Case / Suit Number", "type": "text", "required": False},
+        {"name": "case_year", "label": "Case Year", "type": "number", "required": False},
+    ]
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#  Complete Document Type Definitions
+# ═══════════════════════════════════════════════════════════════════════════════
+
+DOCUMENT_TYPES = {
+    # ════════════════════════════════════════════
+    #  LITIGATION TEMPLATES
+    # ════════════════════════════════════════════
+    "bail_application": {
+        "label": "Bail Application",
+        "category": "litigation",
+        "description": "Application for regular bail under Section 480/482 BNSS (erstwhile Section 437/438 CrPC)",
+        "court_type": "Sessions Court / High Court",
+        "icon": "⚖️",
+        "complexity": "advanced",
+        "fields": [
+            {"name": "accused_name", "label": "Accused / Applicant Full Name", "type": "text", "required": True},
+            {"name": "accused_father", "label": "Father's Name", "type": "text", "required": True},
+            {"name": "accused_age", "label": "Age", "type": "number", "required": True},
+            {"name": "accused_address", "label": "Residential Address", "type": "textarea", "required": True},
+            {"name": "fir_number", "label": "FIR Number", "type": "text", "required": True},
+            {"name": "fir_date", "label": "FIR Date", "type": "date", "required": True},
+            {"name": "police_station", "label": "Police Station", "type": "text", "required": True},
+            {"name": "offence_sections", "label": "Offence Sections (BNS/IPC)", "type": "text", "required": True,
+             "placeholder": "e.g., 302, 307 BNS or 420, 406 IPC"},
+            {"name": "arrest_date", "label": "Date of Arrest (if in custody)", "type": "date", "required": False},
+            {"name": "custody_type", "label": "Current Custody Status", "type": "select", "required": True,
+             "options": ["Judicial Custody", "Police Custody", "On Bail in another case", "Not yet arrested"]},
+            *_court_fields("Sessions Court"),
+            {"name": "grounds_for_bail", "label": "Grounds for Bail (why bail should be granted)", "type": "textarea", "required": True,
+             "placeholder": "List all grounds: no flight risk, roots in community, no tampering with evidence, health reasons, etc."},
+            {"name": "previous_applications", "label": "Previous Bail Applications", "type": "select", "required": False,
+             "options": ["This is the first application", "Previous application rejected", "Previous bail cancelled"]},
+            {"name": "sureties_available", "label": "Sureties Available", "type": "select", "required": False,
+             "options": ["Yes - will provide local sureties", "Will provide property as surety", "Request bail on personal bond"]},
+            *_advocate_fields(),
+        ],
+    },
+    "anticipatory_bail": {
+        "label": "Anticipatory Bail Application",
+        "category": "litigation",
+        "description": "Application for pre-arrest bail under Section 482 BNSS (erstwhile Section 438 CrPC)",
+        "court_type": "Sessions Court / High Court",
+        "icon": "🛡️",
+        "complexity": "advanced",
+        "fields": [
+            {"name": "applicant_name", "label": "Applicant Full Name", "type": "text", "required": True},
+            {"name": "applicant_father", "label": "Father's Name", "type": "text", "required": True},
+            {"name": "applicant_age", "label": "Age", "type": "number", "required": True},
+            {"name": "applicant_address", "label": "Residential Address", "type": "textarea", "required": True},
+            {"name": "applicant_occupation", "label": "Occupation", "type": "text", "required": False},
+            {"name": "fir_number", "label": "FIR Number (if registered)", "type": "text", "required": False,
+             "placeholder": "Leave blank if FIR not yet registered"},
+            {"name": "police_station", "label": "Police Station", "type": "text", "required": True},
+            {"name": "offence_sections", "label": "Anticipated Offence Sections", "type": "text", "required": True},
+            {"name": "complainant_name", "label": "Complainant / Informant Name", "type": "text", "required": False},
+            *_court_fields("Sessions Court"),
+            {"name": "apprehension_grounds", "label": "Grounds of Apprehension (why you fear arrest)", "type": "textarea", "required": True,
+             "placeholder": "Explain the circumstances leading to fear of arrest, false implication, etc."},
+            {"name": "defence_brief", "label": "Brief Defence / Innocence", "type": "textarea", "required": True,
+             "placeholder": "Briefly explain why the allegations are false or case is fit for anticipatory bail"},
+            {"name": "custodial_interrogation", "label": "Custodial Interrogation Needed?", "type": "select", "required": False,
+             "options": ["No - can cooperate without arrest", "Already cooperated with investigation", "Ready for interrogation on bail"]},
+            *_advocate_fields(),
+        ],
+    },
+    "written_statement": {
+        "label": "Written Statement (Defence)",
+        "category": "litigation",
+        "description": "Written statement filed by defendant in reply to the plaint in a civil suit",
+        "court_type": "Civil Court",
+        "icon": "📝",
+        "complexity": "advanced",
+        "fields": [
+            *_case_fields(),
+            *_court_fields("District Court"),
+            {"name": "plaintiff_name", "label": "Plaintiff Name", "type": "text", "required": True},
+            {"name": "defendant_name", "label": "Defendant (Your) Name", "type": "text", "required": True},
+            {"name": "defendant_father", "label": "Father's / Spouse Name", "type": "text", "required": True},
+            {"name": "defendant_address", "label": "Your Address", "type": "textarea", "required": True},
+            {"name": "suit_type", "label": "Type of Suit", "type": "select", "required": True,
+             "options": ["Recovery of Money", "Specific Performance", "Injunction", "Declaration", "Partition", "Title Suit", "Eviction", "Other"]},
+            {"name": "claim_amount", "label": "Claim Amount in Suit (₹)", "type": "number", "required": False},
+            {"name": "preliminary_objections", "label": "Preliminary Objections (jurisdiction, limitation, etc.)", "type": "textarea", "required": False,
+             "placeholder": "Any objections on maintainability, jurisdiction, limitation, res judicata, etc."},
+            {"name": "para_wise_reply", "label": "Para-wise Reply to Plaint Allegations", "type": "textarea", "required": True,
+             "placeholder": "Address each para of the plaint: Para 1 - Admitted / Denied / Not within knowledge..."},
+            {"name": "defence_summary", "label": "Summary of Your Defence / Counter-claim", "type": "textarea", "required": True,
+             "placeholder": "Your version of facts and legal defence against the plaintiff's claims"},
+            {"name": "documents_relied", "label": "Documents You Will Rely Upon", "type": "textarea", "required": False},
+            {"name": "counter_claim", "label": "Counter-claim (if any)", "type": "textarea", "required": False,
+             "placeholder": "If you have any counter-claim against the plaintiff, describe it here"},
+            *_advocate_fields(),
+        ],
+    },
+    "stay_application": {
+        "label": "Stay / Interim Injunction Application",
+        "category": "litigation",
+        "description": "Application under Order 39 Rules 1 & 2 CPC for temporary injunction",
+        "court_type": "Civil Court / High Court",
+        "icon": "🛑",
+        "complexity": "advanced",
+        "fields": [
+            *_case_fields(),
+            *_court_fields("District Court"),
+            {"name": "applicant_name", "label": "Applicant Name", "type": "text", "required": True},
+            {"name": "respondent_name", "label": "Respondent Name", "type": "text", "required": True},
+            {"name": "subject_matter", "label": "Subject Matter / Property Description", "type": "textarea", "required": True,
+             "placeholder": "Describe the property or subject matter sought to be protected"},
+            {"name": "main_suit_pending", "label": "Main Suit / Case Details", "type": "text", "required": False,
+             "placeholder": "If this is in a pending suit, mention the suit details"},
+            {"name": "prima_facie_case", "label": "Prima Facie Case (why you're likely to succeed)", "type": "textarea", "required": True},
+            {"name": "irreparable_injury", "label": "Irreparable Injury (what harm if stay not granted)", "type": "textarea", "required": True},
+            {"name": "balance_convenience", "label": "Balance of Convenience (in your favour)", "type": "textarea", "required": True},
+            {"name": "urgency", "label": "Urgency / Imminent Threat", "type": "textarea", "required": False,
+             "placeholder": "If there's immediate threat, describe it"},
+            {"name": "relief_sought", "label": "Specific Relief / Stay Sought", "type": "textarea", "required": True,
+             "placeholder": "What exactly should be stayed or restrained?"},
+            *_advocate_fields(),
+        ],
+    },
+    "writ_petition": {
+        "label": "Writ Petition (Article 226)",
+        "category": "litigation",
+        "description": "Writ petition before High Court under Article 226 of the Constitution",
+        "court_type": "High Court",
+        "icon": "🏛️",
+        "complexity": "advanced",
+        "fields": [
+            {"name": "petitioner_name", "label": "Petitioner Name", "type": "text", "required": True},
+            {"name": "petitioner_father", "label": "Father's / Spouse Name", "type": "text", "required": True},
+            {"name": "petitioner_address", "label": "Petitioner Address", "type": "textarea", "required": True},
+            {"name": "respondent_authority", "label": "Respondent Authority / Department", "type": "text", "required": True,
+             "placeholder": "e.g., Union of India through Secretary, Ministry of..."},
+            {"name": "additional_respondents", "label": "Additional Respondents", "type": "textarea", "required": False,
+             "placeholder": "List other parties if any, one per line"},
+            {"name": "high_court", "label": "High Court", "type": "select", "required": True,
+             "options": ["Supreme Court of India", "Delhi High Court", "Bombay High Court", "Madras High Court", "Calcutta High Court",
+                        "Karnataka High Court", "Gujarat High Court", "Allahabad High Court", "Rajasthan High Court", "Punjab & Haryana High Court",
+                        "Kerala High Court", "Andhra Pradesh High Court", "Telangana High Court", "Orissa High Court", "Patna High Court",
+                        "Jharkhand High Court", "Chhattisgarh High Court", "Madhya Pradesh High Court", "Uttarakhand High Court", "Other"]},
+            {"name": "writ_type", "label": "Type of Writ Sought", "type": "select", "required": True,
+             "options": ["Certiorari", "Mandamus", "Prohibition", "Habeas Corpus", "Quo Warranto"]},
+            {"name": "fundamental_right", "label": "Fundamental Right Violated", "type": "select", "required": True,
+             "options": ["Article 14 - Right to Equality", "Article 19 - Freedom of Speech", "Article 21 - Right to Life & Liberty",
+                        "Article 19(1)(g) - Right to Trade/Profession", "Article 300A - Right to Property", "Multiple Rights", "Other"]},
+            {"name": "impugned_order", "label": "Impugned Order / Action", "type": "textarea", "required": True,
+             "placeholder": "Describe the order, notification, or action being challenged"},
+            {"name": "impugned_order_date", "label": "Date of Impugned Order", "type": "date", "required": False},
+            {"name": "grounds", "label": "Grounds for Challenging (legal arguments)", "type": "textarea", "required": True,
+             "placeholder": "List all grounds: violation of natural justice, arbitrary action, ultra vires, etc."},
+            {"name": "facts", "label": "Brief Facts of the Case", "type": "textarea", "required": True},
+            {"name": "relief_sought", "label": "Relief Sought", "type": "textarea", "required": True,
+             "placeholder": "What orders do you want from the High Court?"},
+            {"name": "interim_relief", "label": "Interim Relief Required?", "type": "textarea", "required": False,
+             "placeholder": "Any stay or interim relief pending final hearing?"},
+            *_advocate_fields(),
+        ],
+    },
+    "civil_revision": {
+        "label": "Civil Revision Petition",
+        "category": "litigation",
+        "description": "Revision petition under Section 115 CPC before the High Court",
+        "court_type": "High Court",
+        "icon": "📑",
+        "complexity": "advanced",
+        "fields": [
+            {"name": "impugned_case_number", "label": "Impugned Case / Order Number", "type": "text", "required": True},
+            {"name": "lower_court", "label": "Lower Court (whose order is challenged)", "type": "text", "required": True},
+            {"name": "impugned_order_date", "label": "Date of Impugned Order", "type": "date", "required": True},
+            *_court_fields("High Court"),
+            {"name": "petitioner_name", "label": "Petitioner / Revisionist Name", "type": "text", "required": True},
+            {"name": "petitioner_address", "label": "Petitioner Address", "type": "textarea", "required": True},
+            {"name": "respondent_name", "label": "Respondent Name", "type": "text", "required": True},
+            {"name": "respondent_address", "label": "Respondent Address", "type": "textarea", "required": False},
+            {"name": "brief_facts", "label": "Brief Facts of the Case", "type": "textarea", "required": True},
+            {"name": "impugned_order_nature", "label": "Nature of Impugned Order", "type": "textarea", "required": True,
+             "placeholder": "What did the lower court decide?"},
+            {"name": "grounds", "label": "Grounds for Revision (jurisdictional error, illegality, etc.)", "type": "textarea", "required": True},
+            {"name": "relief_sought", "label": "Relief Sought", "type": "textarea", "required": True},
+            *_advocate_fields(),
+        ],
+    },
+
+    # ════════════════════════════════════════════
+    #  CONSUMER COMPLAINTS
+    # ════════════════════════════════════════════
+    "consumer_complaint": {
+        "label": "Consumer Complaint",
+        "category": "consumer",
+        "description": "Complaint under Consumer Protection Act, 2019 before District/State/National Commission",
+        "court_type": "Consumer Commission",
+        "icon": "🛒",
+        "complexity": "moderate",
+        "fields": [
+            {"name": "complainant_name", "label": "Complainant (Your) Name", "type": "text", "required": True},
+            {"name": "complainant_father", "label": "Father's / Spouse Name", "type": "text", "required": True},
+            {"name": "complainant_address", "label": "Your Address", "type": "textarea", "required": True},
+            {"name": "complainant_mobile", "label": "Mobile Number", "type": "text", "required": True},
+            {"name": "complainant_email", "label": "Email", "type": "text", "required": False},
+            {"name": "opposite_party_name", "label": "Opposite Party (Company/Seller) Name", "type": "text", "required": True},
+            {"name": "opposite_party_address", "label": "Opposite Party Address", "type": "textarea", "required": True},
+            {"name": "commission_name", "label": "Consumer Commission", "type": "select", "required": True,
+             "options": ["District Consumer Disputes Redressal Commission", "State Consumer Disputes Redressal Commission",
+                        "National Consumer Disputes Redressal Commission"]},
+            {"name": "commission_location", "label": "Commission Location (City/District)", "type": "text", "required": True},
+            {"name": "product_service", "label": "Product / Service Purchased", "type": "text", "required": True,
+             "placeholder": "e.g., Samsung Galaxy S23, Home Loan from HDFC Bank, Car Insurance from ICICI"},
+            {"name": "purchase_date", "label": "Date of Purchase", "type": "date", "required": True},
+            {"name": "purchase_amount", "label": "Amount Paid (₹)", "type": "number", "required": True},
+            {"name": "invoice_number", "label": "Invoice / Receipt Number", "type": "text", "required": False},
+            {"name": "defect_type", "label": "Type of Defect / Deficiency", "type": "select", "required": True,
+             "options": ["Defective Product", "Deficiency in Service", "Unfair Trade Practice", "Restrictive Trade Practice",
+                        "Misleading Advertisement", "Non-delivery of Product", "Overcharging", "Other"]},
+            {"name": "deficiency_description", "label": "Detailed Description of Defect / Deficiency", "type": "textarea", "required": True,
+             "placeholder": "Describe what went wrong, when you noticed, what steps you took"},
+            {"name": "previous_complaints", "label": "Previous Complaints (to company/helpline)", "type": "textarea", "required": False,
+             "placeholder": "Mention any complaints made to the company, their response, ticket numbers"},
+            {"name": "relief_amount", "label": "Compensation / Refund Claimed (₹)", "type": "number", "required": True},
+            {"name": "other_relief", "label": "Other Relief Sought", "type": "textarea", "required": False,
+             "placeholder": "Replacement, repair, interest, mental agony compensation, litigation cost"},
+            {"name": "documents_attached", "label": "List of Documents Attached", "type": "textarea", "required": False,
+             "placeholder": "Invoice, warranty card, email correspondence, photos, etc."},
+            *_advocate_fields(),
+        ],
+    },
+    "consumer_appeal": {
+        "label": "Appeal in Consumer Case",
+        "category": "consumer",
+        "description": "Appeal against order of District Commission to State Commission",
+        "court_type": "State / National Commission",
+        "icon": "📤",
+        "complexity": "advanced",
+        "fields": [
+            {"name": "original_case_number", "label": "Original Case Number (from District Commission)", "type": "text", "required": True},
+            {"name": "original_order_date", "label": "Date of Impugned Order", "type": "date", "required": True},
+            {"name": "appellant_name", "label": "Appellant Name", "type": "text", "required": True},
+            {"name": "appellant_address", "label": "Appellant Address", "type": "textarea", "required": True},
+            {"name": "respondent_name", "label": "Respondent Name", "type": "text", "required": True},
+            {"name": "respondent_address", "label": "Respondent Address", "type": "textarea", "required": False},
+            {"name": "commission_name", "label": "Appellate Commission", "type": "select", "required": True,
+             "options": ["State Consumer Disputes Redressal Commission", "National Consumer Disputes Redressal Commission"]},
+            {"name": "commission_location", "label": "Commission Location (State)", "type": "text", "required": True},
+            {"name": "impugned_order_summary", "label": "Summary of Impugned Order", "type": "textarea", "required": True,
+             "placeholder": "What did the District Commission decide?"},
+            {"name": "grounds_of_appeal", "label": "Grounds of Appeal", "type": "textarea", "required": True,
+             "placeholder": "Why is the order wrong? Legal or factual errors?"},
+            {"name": "relief_sought", "label": "Relief Sought in Appeal", "type": "textarea", "required": True},
+            {"name": "stay_required", "label": "Stay of Impugned Order Required?", "type": "select", "required": False,
+             "options": ["Yes - stay operation of order", "No stay required"]},
+            {"name": "deposit_made", "label": "Pre-deposit Made (50% if any)", "type": "select", "required": False,
+             "options": ["Yes - deposit made", "Exemption sought", "Not applicable"]},
+            *_advocate_fields(),
+        ],
+    },
+
+    # ════════════════════════════════════════════
+    #  AGREEMENTS & DEEDS
+    # ════════════════════════════════════════════
+    "rent_agreement": {
+        "label": "Rent / Lease Agreement (11-Month)",
+        "category": "agreements",
+        "description": "Standard residential or commercial rent agreement with all essential clauses",
+        "court_type": "N/A",
+        "icon": "🏠",
+        "complexity": "simple",
+        "fields": [
+            *_person_fields("landlord", "Landlord (Owner)", include_id=True),
+            *_person_fields("tenant", "Tenant", include_id=True),
+            {"name": "property_address", "label": "Rental Property Full Address", "type": "textarea", "required": True},
+            {"name": "property_type", "label": "Property Type", "type": "select", "required": True,
+             "options": ["1 BHK Flat", "2 BHK Flat", "3 BHK Flat", "Studio Apartment", "Independent House", "Room", "Commercial Shop", "Office Space", "Warehouse / Godown", "Other"]},
+            {"name": "monthly_rent", "label": "Monthly Rent (₹)", "type": "number", "required": True},
+            {"name": "security_deposit", "label": "Security Deposit (₹)", "type": "number", "required": True},
+            {"name": "agreement_start_date", "label": "Agreement Start Date", "type": "date", "required": True},
+            {"name": "agreement_duration", "label": "Duration (months)", "type": "number", "required": True, "default": 11},
+            {"name": "rent_due_date", "label": "Rent Due Date (day of month)", "type": "number", "required": False, "default": 5},
+            {"name": "notice_period", "label": "Notice Period for Vacating (months)", "type": "number", "required": False, "default": 1},
+            {"name": "furnishing", "label": "Furnishing Status", "type": "select", "required": False,
+             "options": ["Unfurnished", "Semi-Furnished", "Fully Furnished"]},
+            {"name": "maintenance_by", "label": "Maintenance Charges Paid By", "type": "select", "required": False,
+             "options": ["Landlord", "Tenant", "Shared Equally"]},
+            {"name": "purpose", "label": "Purpose of Renting", "type": "select", "required": False,
+             "options": ["Residential", "Commercial", "Both"]},
+            {"name": "additional_terms", "label": "Additional Terms / Conditions", "type": "textarea", "required": False},
+        ],
+    },
+    "sale_deed": {
+        "label": "Sale Deed (Immovable Property)",
+        "category": "agreements",
+        "description": "Deed for transfer of immovable property — registration under Registration Act, 1908",
+        "court_type": "Sub-Registrar",
+        "icon": "🏡",
+        "complexity": "advanced",
+        "fields": [
+            *_person_fields("seller", "Seller / Vendor", include_id=True),
+            *_person_fields("buyer", "Buyer / Vendee", include_id=True),
+            {"name": "property_description", "label": "Complete Property Description", "type": "textarea", "required": True,
+             "placeholder": "Include: plot/flat number, area (sq ft/sq m), survey number, boundaries (East, West, North, South), building name, floor"},
+            {"name": "property_address", "label": "Property Location / Address", "type": "textarea", "required": True},
+            {"name": "property_type", "label": "Type of Property", "type": "select", "required": True,
+             "options": ["Flat / Apartment", "Independent House", "Plot / Land", "Commercial Property", "Agricultural Land", "Other"]},
+            {"name": "total_area", "label": "Total Area (sq ft / sq m / acres)", "type": "text", "required": True},
+            {"name": "sale_consideration", "label": "Sale Consideration Amount (₹)", "type": "number", "required": True},
+            {"name": "payment_mode", "label": "Mode of Payment", "type": "select", "required": False,
+             "options": ["Full payment at registration", "Part payment done, balance at registration", "Through bank loan"]},
+            {"name": "encumbrance_certificate", "label": "Encumbrance Certificate Status", "type": "select", "required": False,
+             "options": ["Obtained - property is free from encumbrance", "To be obtained", "Not applicable"]},
+            {"name": "possession_date", "label": "Possession Date", "type": "date", "required": False},
+            {"name": "state", "label": "State (for stamp duty)", "type": "text", "required": True},
+            {"name": "city", "label": "City / District", "type": "text", "required": True},
+            {"name": "witness1_name", "label": "Witness 1 Name", "type": "text", "required": True},
+            {"name": "witness2_name", "label": "Witness 2 Name", "type": "text", "required": True},
+        ],
+    },
+    "partnership_deed": {
+        "label": "Partnership Deed",
+        "category": "agreements",
+        "description": "Deed establishing a partnership firm under the Indian Partnership Act, 1932",
+        "court_type": "N/A",
+        "icon": "🤝",
+        "complexity": "moderate",
+        "fields": [
+            {"name": "firm_name", "label": "Firm / Business Name", "type": "text", "required": True},
+            {"name": "business_nature", "label": "Nature of Business", "type": "text", "required": True},
+            {"name": "business_address", "label": "Principal Place of Business", "type": "textarea", "required": True},
+            {"name": "commencement_date", "label": "Date of Commencement", "type": "date", "required": True},
+            {"name": "partners", "label": "Partner Details (name, address, capital contribution, profit-sharing % for each partner)", "type": "textarea", "required": True,
+             "placeholder": "Partner 1: Name, Address, Capital ₹X, Profit 50%\nPartner 2: Name, Address, Capital ₹Y, Profit 50%"},
+            {"name": "total_capital", "label": "Total Capital Amount (₹)", "type": "number", "required": True},
+            {"name": "profit_sharing", "label": "Profit / Loss Sharing Ratio", "type": "text", "required": True,
+             "placeholder": "e.g., 50:50, 60:40, etc."},
+            {"name": "bank_name", "label": "Bank Name for Firm Account", "type": "text", "required": False},
+            {"name": "managing_partner", "label": "Managing Partner Name (if any)", "type": "text", "required": False},
+            {"name": "duration", "label": "Duration of Partnership", "type": "select", "required": False,
+             "options": ["At will (no fixed term)", "1 year", "3 years", "5 years", "10 years"]},
+            {"name": "additional_clauses", "label": "Additional Terms / Clauses", "type": "textarea", "required": False},
+            {"name": "state", "label": "State", "type": "text", "required": False},
+            {"name": "city", "label": "City", "type": "text", "required": False},
+        ],
+    },
+    "mou": {
+        "label": "Memorandum of Understanding (MoU)",
+        "category": "agreements",
+        "description": "Generic MoU between two or more parties outlining terms of cooperation",
+        "court_type": "N/A",
+        "icon": "🤝",
+        "complexity": "moderate",
+        "fields": [
+            {"name": "party_1_name", "label": "Party 1 Name / Entity", "type": "text", "required": True},
+            {"name": "party_1_address", "label": "Party 1 Address", "type": "textarea", "required": True},
+            {"name": "party_1_representative", "label": "Party 1 Authorized Representative", "type": "text", "required": False},
+            {"name": "party_2_name", "label": "Party 2 Name / Entity", "type": "text", "required": True},
+            {"name": "party_2_address", "label": "Party 2 Address", "type": "textarea", "required": True},
+            {"name": "party_2_representative", "label": "Party 2 Authorized Representative", "type": "text", "required": False},
+            {"name": "purpose", "label": "Purpose of MoU", "type": "textarea", "required": True,
+             "placeholder": "Describe the purpose and objectives of this understanding"},
+            {"name": "scope", "label": "Scope of Cooperation", "type": "textarea", "required": True,
+             "placeholder": "What activities/responsibilities are covered?"},
+            {"name": "terms", "label": "Key Terms & Conditions", "type": "textarea", "required": True},
+            {"name": "duration", "label": "Duration / Validity", "type": "text", "required": False,
+             "placeholder": "e.g., 1 year from date of signing"},
+            {"name": "confidentiality", "label": "Confidentiality Clause Required?", "type": "select", "required": False,
+             "options": ["Yes - include confidentiality clause", "No"]},
+            {"name": "governing_law", "label": "Governing Law (jurisdiction)", "type": "text", "required": False, "default": "India"},
+            {"name": "city", "label": "City (place of signing)", "type": "text", "required": False},
+        ],
+    },
+    "service_agreement": {
+        "label": "Service Agreement",
+        "category": "agreements",
+        "description": "Agreement between client and service provider with scope, payment terms, and SLA",
+        "court_type": "N/A",
+        "icon": "📋",
+        "complexity": "moderate",
+        "fields": [
+            {"name": "client_name", "label": "Client Name / Company", "type": "text", "required": True},
+            {"name": "client_address", "label": "Client Address", "type": "textarea", "required": True},
+            {"name": "client_contact", "label": "Client Contact Person", "type": "text", "required": False},
+            {"name": "provider_name", "label": "Service Provider Name / Company", "type": "text", "required": True},
+            {"name": "provider_address", "label": "Provider Address", "type": "textarea", "required": True},
+            {"name": "provider_contact", "label": "Provider Contact Person", "type": "text", "required": False},
+            {"name": "services_description", "label": "Description of Services", "type": "textarea", "required": True,
+             "placeholder": "Detailed scope of services to be provided"},
+            {"name": "deliverables", "label": "Deliverables / Milestones", "type": "textarea", "required": False},
+            {"name": "fees", "label": "Service Fees (₹)", "type": "text", "required": True,
+             "placeholder": "e.g., ₹50,000/month or ₹5,00,000 fixed"},
+            {"name": "payment_terms", "label": "Payment Terms", "type": "select", "required": False,
+             "options": ["Monthly in advance", "Monthly in arrears", "Milestone-based", "50% advance, 50% on completion", "Full advance"]},
+            {"name": "duration", "label": "Contract Duration", "type": "text", "required": True,
+             "placeholder": "e.g., 1 year, 6 months"},
+            {"name": "start_date", "label": "Start Date", "type": "date", "required": True},
+            {"name": "termination_notice", "label": "Termination Notice Period", "type": "text", "required": False, "default": "30 days"},
+            {"name": "sla_terms", "label": "Service Level / Quality Standards", "type": "textarea", "required": False},
+            {"name": "city", "label": "City", "type": "text", "required": False},
+        ],
+    },
+
+    # ════════════════════════════════════════════
+    #  AFFIDAVITS & POWER OF ATTORNEY
+    # ════════════════════════════════════════════
+    "affidavit_general": {
+        "label": "General Affidavit / Self-Declaration",
+        "category": "affidavits_poa",
+        "description": "Sworn affidavit on stamp paper for courts, government authorities, or personal declarations",
+        "court_type": "Any Court / Notary Public",
+        "icon": "📝",
+        "complexity": "simple",
+        "fields": [
+            {"name": "deponent_name", "label": "Deponent (Your) Full Name", "type": "text", "required": True},
+            {"name": "deponent_father", "label": "Father's / Spouse's Name", "type": "text", "required": True},
+            {"name": "deponent_age", "label": "Age", "type": "number", "required": True},
+            {"name": "deponent_address", "label": "Address", "type": "textarea", "required": True},
+            {"name": "deponent_id", "label": "PAN / Aadhaar (last 4 digits)", "type": "text", "required": False},
+            {"name": "purpose", "label": "Purpose of Affidavit", "type": "text", "required": True,
+             "placeholder": "e.g., For passport application, for court, for bank, for visa"},
+            {"name": "statements", "label": "Statements to be sworn (describe what facts you want to declare under oath)", "type": "textarea", "required": True,
+             "placeholder": "I solemnly declare that...\n1. ...\n2. ...\n3. ..."},
+            {"name": "before_authority", "label": "To be sworn before", "type": "select", "required": False,
+             "options": ["Notary Public", "Executive Magistrate", "Judicial Magistrate", "Oath Commissioner"]},
+            {"name": "city", "label": "City", "type": "text", "required": False},
+        ],
+    },
+    "affidavit_name_change": {
+        "label": "Affidavit for Name Change",
+        "category": "affidavits_poa",
+        "description": "Affidavit for change of name — to be published in newspaper and Gazette",
+        "court_type": "Notary / Magistrate",
+        "icon": "✏️",
+        "complexity": "simple",
+        "fields": [
+            {"name": "deponent_name_old", "label": "Old / Current Name", "type": "text", "required": True},
+            {"name": "deponent_name_new", "label": "New Name (to be changed to)", "type": "text", "required": True},
+            {"name": "deponent_father", "label": "Father's / Spouse's Name", "type": "text", "required": True},
+            {"name": "deponent_age", "label": "Age", "type": "number", "required": True},
+            {"name": "deponent_address", "label": "Address", "type": "textarea", "required": True},
+            {"name": "reason", "label": "Reason for Name Change", "type": "textarea", "required": True,
+             "placeholder": "e.g., After marriage, personal preference, correction of spelling, etc."},
+            {"name": "gazette_published", "label": "Published in Gazette?", "type": "select", "required": False,
+             "options": ["Not yet", "Yes — already published"]},
+            {"name": "newspaper_published", "label": "Published in newspaper?", "type": "select", "required": False,
+             "options": ["Not yet", "Yes — already published"]},
+            {"name": "city", "label": "City", "type": "text", "required": False},
+        ],
+    },
+    "affidavit_address": {
+        "label": "Affidavit for Address Proof",
+        "category": "affidavits_poa",
+        "description": "Affidavit declaring residential address for passport, bank, or government use",
+        "court_type": "Notary / Tehsildar",
+        "icon": "📍",
+        "complexity": "simple",
+        "fields": [
+            {"name": "deponent_name", "label": "Full Name", "type": "text", "required": True},
+            {"name": "deponent_father", "label": "Father's / Spouse's Name", "type": "text", "required": True},
+            {"name": "deponent_age", "label": "Age", "type": "number", "required": True},
+            {"name": "current_address", "label": "Current Residential Address", "type": "textarea", "required": True},
+            {"name": "permanent_address", "label": "Permanent Address (if different)", "type": "textarea", "required": False},
+            {"name": "residing_since", "label": "Residing at current address since", "type": "text", "required": False,
+             "placeholder": "e.g., January 2020 or 3 years"},
+            {"name": "purpose", "label": "Purpose (e.g., Passport, Bank Account, Aadhaar Update)", "type": "text", "required": True},
+            {"name": "city", "label": "City", "type": "text", "required": False},
+        ],
+    },
+    "income_affidavit": {
+        "label": "Income Certificate Affidavit",
+        "category": "affidavits_poa",
+        "description": "Affidavit declaring annual income for court fee waiver, legal aid, or government scheme",
+        "court_type": "Notary / Tehsildar",
+        "icon": "💰",
+        "complexity": "simple",
+        "fields": [
+            {"name": "deponent_name", "label": "Full Name", "type": "text", "required": True},
+            {"name": "deponent_father", "label": "Father's / Spouse's Name", "type": "text", "required": True},
+            {"name": "deponent_age", "label": "Age", "type": "number", "required": True},
+            {"name": "deponent_address", "label": "Address", "type": "textarea", "required": True},
+            {"name": "occupation", "label": "Occupation / Profession", "type": "text", "required": True},
+            {"name": "annual_income", "label": "Annual Income (₹)", "type": "number", "required": True},
+            {"name": "income_sources", "label": "Sources of Income", "type": "textarea", "required": False,
+             "placeholder": "e.g., Salary, Business, Agriculture, Pension, etc."},
+            {"name": "purpose", "label": "Purpose", "type": "text", "required": True,
+             "placeholder": "e.g., Legal aid application, EWS certificate, scholarship"},
+            {"name": "city", "label": "City", "type": "text", "required": False},
+        ],
+    },
+    "poa_general": {
+        "label": "General Power of Attorney (GPA)",
+        "category": "affidavits_poa",
+        "description": "Power of Attorney authorizing agent to act on behalf of principal for general matters",
+        "court_type": "Sub-Registrar",
+        "icon": "🤝",
+        "complexity": "moderate",
+        "fields": [
+            *_person_fields("principal", "Principal (Grantor)", include_id=True),
+            *_person_fields("attorney", "Attorney (Agent)", include_id=True),
+            {"name": "powers_granted", "label": "Powers Granted (describe all powers you want to grant)", "type": "textarea", "required": True,
+             "placeholder": "e.g., manage property, operate bank accounts, sign documents, represent in courts, collect rents, etc."},
+            {"name": "duration", "label": "Duration / Validity", "type": "select", "required": False,
+             "options": ["Until revoked", "1 year", "2 years", "5 years", "Specific date"]},
+            {"name": "specific_property", "label": "Specific Property / Matter (if any)", "type": "textarea", "required": False},
+            {"name": "revocation_clause", "label": "Include revocation clause?", "type": "select", "required": False, "options": ["Yes", "No"]},
+            {"name": "witness1_name", "label": "Witness 1 Name", "type": "text", "required": False},
+            {"name": "witness2_name", "label": "Witness 2 Name", "type": "text", "required": False},
+            {"name": "city", "label": "City", "type": "text", "required": False},
+        ],
+    },
+    "poa_special": {
+        "label": "Special Power of Attorney (SPA)",
+        "category": "affidavits_poa",
+        "description": "Limited Power of Attorney for specific acts — property sale, court representation, etc.",
+        "court_type": "Sub-Registrar",
+        "icon": "🎯",
+        "complexity": "moderate",
+        "fields": [
+            *_person_fields("principal", "Principal (Grantor)", include_id=True),
+            *_person_fields("attorney", "Attorney (Agent)", include_id=True),
+            {"name": "specific_purpose", "label": "Specific Purpose (e.g., sell property, file court case, collect rent)", "type": "textarea", "required": True},
+            {"name": "specific_property", "label": "Property / Asset Details (if applicable)", "type": "textarea", "required": False,
+             "placeholder": "Full property details including address, survey number, etc."},
+            {"name": "validity_date", "label": "Valid Until (date or event)", "type": "text", "required": False,
+             "placeholder": "e.g., Until sale is completed, or 31st December 2025"},
+            {"name": "witness1_name", "label": "Witness 1 Name", "type": "text", "required": False},
+            {"name": "witness2_name", "label": "Witness 2 Name", "type": "text", "required": False},
+            {"name": "city", "label": "City", "type": "text", "required": False},
+        ],
+    },
+    "vakalatnama": {
+        "label": "Vakalatnama",
+        "category": "affidavits_poa",
+        "description": "Authorization by client to engage advocate to appear and plead in court",
+        "court_type": "Any Court",
+        "icon": "⚖️",
+        "complexity": "simple",
+        "fields": [
+            {"name": "client_name", "label": "Client Name", "type": "text", "required": True},
+            {"name": "client_father", "label": "Father's / Spouse Name", "type": "text", "required": True},
+            {"name": "client_address", "label": "Client Address", "type": "textarea", "required": True},
+            {"name": "advocate_name", "label": "Advocate Name", "type": "text", "required": True},
+            {"name": "bar_council_number", "label": "Bar Council Enrollment Number", "type": "text", "required": True},
+            {"name": "advocate_address", "label": "Advocate Chamber Address", "type": "textarea", "required": False},
+            *_case_fields(),
+            *_court_fields("District Court"),
+            {"name": "case_type", "label": "Type of Case", "type": "select", "required": False,
+             "options": ["Civil", "Criminal", "Consumer", "Family / Matrimonial", "Labour / Industrial", "Tax / Revenue", "Writ / Constitutional", "Other"]},
+            {"name": "opposite_party", "label": "Opposite Party Name", "type": "text", "required": False},
+            {"name": "fee_terms", "label": "Fee / Retainer Terms (optional)", "type": "textarea", "required": False},
+        ],
+    },
+
+    # ════════════════════════════════════════════
+    #  LEGAL NOTICES & DEMANDS
+    # ════════════════════════════════════════════
+    "cheque_bounce_notice": {
+        "label": "Cheque Bounce Notice (Section 138 NI Act)",
+        "category": "notices",
+        "description": "Demand notice within 30 days of cheque dishonour — mandatory before filing complaint",
+        "court_type": "Pre-litigation",
+        "icon": "📬",
+        "complexity": "moderate",
+        "fields": [
+            {"name": "payee_name", "label": "Payee (Your) Name", "type": "text", "required": True},
+            {"name": "payee_address", "label": "Payee Address", "type": "textarea", "required": True},
+            {"name": "drawer_name", "label": "Drawer (Cheque Issuer) Name", "type": "text", "required": True},
+            {"name": "drawer_address", "label": "Drawer Address", "type": "textarea", "required": True},
+            {"name": "cheque_number", "label": "Cheque Number", "type": "text", "required": True},
+            {"name": "cheque_date", "label": "Cheque Date", "type": "date", "required": True},
+            {"name": "cheque_amount", "label": "Cheque Amount (₹)", "type": "number", "required": True},
+            {"name": "bank_name", "label": "Drawee Bank Name & Branch", "type": "text", "required": True},
+            {"name": "deposit_date", "label": "Date Cheque was Deposited", "type": "date", "required": True},
+            {"name": "dishonour_date", "label": "Date of Dishonour", "type": "date", "required": True},
+            {"name": "dishonour_reason", "label": "Reason for Dishonour", "type": "select", "required": True,
+             "options": ["Insufficient Funds", "Account Closed", "Payment Stopped", "Signature Does Not Match", "Refer to Drawer", "Other"]},
+            {"name": "purpose_of_cheque", "label": "Purpose / Consideration for Cheque", "type": "textarea", "required": True,
+             "placeholder": "Why was the cheque given? Loan repayment, purchase, security, etc."},
+            {"name": "demand_period", "label": "Demand Period (days)", "type": "number", "required": False, "default": 15},
+            *_advocate_fields(),
+        ],
+    },
+    "eviction_notice": {
+        "label": "Eviction Notice to Tenant",
+        "category": "notices",
+        "description": "Notice to tenant to vacate premises under relevant Rent Control Act",
+        "court_type": "Pre-litigation",
+        "icon": "🏠",
+        "complexity": "moderate",
+        "fields": [
+            {"name": "landlord_name", "label": "Landlord Name", "type": "text", "required": True},
+            {"name": "landlord_address", "label": "Landlord Address", "type": "textarea", "required": True},
+            {"name": "tenant_name", "label": "Tenant Name", "type": "text", "required": True},
+            {"name": "tenant_address", "label": "Tenant Address (rented premises)", "type": "textarea", "required": True},
+            {"name": "property_address", "label": "Property Address", "type": "textarea", "required": True},
+            {"name": "monthly_rent", "label": "Monthly Rent (₹)", "type": "number", "required": True},
+            {"name": "agreement_date", "label": "Rent Agreement Date", "type": "date", "required": False},
+            {"name": "eviction_reason", "label": "Reason for Eviction", "type": "select", "required": True,
+             "options": ["Non-payment of rent", "Breach of agreement terms", "Personal use / Bona fide requirement", "Subletting without permission",
+                        "Nuisance / Misuse of premises", "Damage to property", "Expiry of lease term", "Other"]},
+            {"name": "default_months", "label": "Rent Default Months (if applicable)", "type": "number", "required": False},
+            {"name": "default_amount", "label": "Total Arrears Amount (₹)", "type": "number", "required": False},
+            {"name": "notice_period", "label": "Notice Period Given (months)", "type": "number", "required": True, "default": 1},
+            {"name": "vacate_by_date", "label": "Vacate By Date", "type": "date", "required": True},
+            {"name": "additional_demands", "label": "Additional Demands (arrears, damages, etc.)", "type": "textarea", "required": False},
+            *_advocate_fields(),
+        ],
+    },
+    "demand_notice_money": {
+        "label": "Legal Notice for Recovery of Money",
+        "category": "notices",
+        "description": "Demand notice for recovery of outstanding dues or debt",
+        "court_type": "Pre-litigation",
+        "icon": "💰",
+        "complexity": "moderate",
+        "fields": [
+            {"name": "creditor_name", "label": "Creditor (Your) Name", "type": "text", "required": True},
+            {"name": "creditor_address", "label": "Creditor Address", "type": "textarea", "required": True},
+            {"name": "debtor_name", "label": "Debtor Name", "type": "text", "required": True},
+            {"name": "debtor_address", "label": "Debtor Address", "type": "textarea", "required": True},
+            {"name": "amount_due", "label": "Principal Amount Due (₹)", "type": "number", "required": True},
+            {"name": "interest_rate", "label": "Interest Rate (% p.a., if any)", "type": "number", "required": False},
+            {"name": "total_amount_with_interest", "label": "Total Amount with Interest (₹)", "type": "number", "required": False},
+            {"name": "transaction_details", "label": "Transaction / Debt Details", "type": "textarea", "required": True,
+             "placeholder": "When was money given, purpose, any agreement/acknowledgment, etc."},
+            {"name": "due_date", "label": "Original Due Date for Repayment", "type": "date", "required": False},
+            {"name": "previous_reminders", "label": "Previous Reminders / Follow-ups", "type": "textarea", "required": False},
+            {"name": "demand_period", "label": "Days to Pay (from notice date)", "type": "number", "required": False, "default": 15},
+            {"name": "consequence", "label": "Consequence if Not Paid", "type": "select", "required": False,
+             "options": ["Will file recovery suit", "Will initiate criminal proceedings", "Will file under Arbitration Act", "Other legal action"]},
+            *_advocate_fields(),
+        ],
+    },
+    "cease_desist": {
+        "label": "Cease and Desist Notice",
+        "category": "notices",
+        "description": "Notice demanding cessation of infringing activity — IP, defamation, harassment, etc.",
+        "court_type": "Pre-litigation",
+        "icon": "🛑",
+        "complexity": "moderate",
+        "fields": [
+            {"name": "sender_name", "label": "Sender (Your) Name / Entity", "type": "text", "required": True},
+            {"name": "sender_address", "label": "Sender Address", "type": "textarea", "required": True},
+            {"name": "recipient_name", "label": "Recipient Name / Entity", "type": "text", "required": True},
+            {"name": "recipient_address", "label": "Recipient Address", "type": "textarea", "required": True},
+            {"name": "infringement_type", "label": "Type of Infringement", "type": "select", "required": True,
+             "options": ["Trademark Infringement", "Copyright Infringement", "Patent Infringement", "Defamation / Libel / Slander",
+                        "Harassment", "Privacy Violation", "Contract Breach", "Unfair Competition", "Other"]},
+            {"name": "infringing_activity", "label": "Description of Infringing Activity", "type": "textarea", "required": True,
+             "placeholder": "Describe what the recipient is doing that violates your rights"},
+            {"name": "your_rights", "label": "Your Rights Being Violated", "type": "textarea", "required": True,
+             "placeholder": "Describe your trademark/copyright/rights that are being infringed"},
+            {"name": "evidence", "label": "Evidence of Infringement", "type": "textarea", "required": False,
+             "placeholder": "URLs, screenshots, documents, etc."},
+            {"name": "demand", "label": "Specific Demands", "type": "textarea", "required": True,
+             "placeholder": "What do you want them to stop doing and by when?"},
+            {"name": "compliance_deadline", "label": "Compliance Deadline (days)", "type": "number", "required": False, "default": 15},
+            *_advocate_fields(),
+        ],
+    },
+
+    # ════════════════════════════════════════════
+    #  ARBITRATION & MEDIATION
+    # ════════════════════════════════════════════
+    "arbitration_notice": {
+        "label": "Notice Invoking Arbitration",
+        "category": "arbitration",
+        "description": "Notice under Section 21 of Arbitration Act, 1996 invoking arbitration clause",
+        "court_type": "Arbitral Tribunal",
+        "icon": "⚖️",
+        "complexity": "advanced",
+        "fields": [
+            {"name": "claimant_name", "label": "Claimant Name / Entity", "type": "text", "required": True},
+            {"name": "claimant_address", "label": "Claimant Address", "type": "textarea", "required": True},
+            {"name": "respondent_name", "label": "Respondent Name / Entity", "type": "text", "required": True},
+            {"name": "respondent_address", "label": "Respondent Address", "type": "textarea", "required": True},
+            {"name": "agreement_date", "label": "Date of Agreement containing Arbitration Clause", "type": "date", "required": True},
+            {"name": "agreement_type", "label": "Type of Agreement", "type": "text", "required": True,
+             "placeholder": "e.g., Service Agreement, Supply Contract, JV Agreement"},
+            {"name": "arbitration_clause", "label": "Arbitration Clause (quote from agreement)", "type": "textarea", "required": False},
+            {"name": "dispute_description", "label": "Description of Dispute", "type": "textarea", "required": True,
+             "placeholder": "Briefly describe the dispute and breach by respondent"},
+            {"name": "relief_sought", "label": "Relief / Compensation Sought", "type": "textarea", "required": True},
+            {"name": "claim_amount", "label": "Claim Amount (₹)", "type": "number", "required": False},
+            {"name": "arbitrator_proposal", "label": "Proposed Arbitrator (if any)", "type": "text", "required": False},
+            {"name": "seat_of_arbitration", "label": "Seat / Place of Arbitration", "type": "text", "required": False},
+            *_advocate_fields(),
+        ],
+    },
+    "statement_of_claim": {
+        "label": "Statement of Claim (Arbitration)",
+        "category": "arbitration",
+        "description": "Detailed statement of claim filed before Arbitral Tribunal",
+        "court_type": "Arbitral Tribunal",
+        "icon": "📄",
+        "complexity": "advanced",
+        "fields": [
+            {"name": "arbitration_reference", "label": "Arbitration Reference / Case Number", "type": "text", "required": False},
+            {"name": "claimant_name", "label": "Claimant Name / Entity", "type": "text", "required": True},
+            {"name": "claimant_address", "label": "Claimant Address", "type": "textarea", "required": True},
+            {"name": "respondent_name", "label": "Respondent Name / Entity", "type": "text", "required": True},
+            {"name": "respondent_address", "label": "Respondent Address", "type": "textarea", "required": True},
+            {"name": "agreement_details", "label": "Agreement Details (parties, date, nature)", "type": "textarea", "required": True},
+            {"name": "arbitration_clause_ref", "label": "Arbitration Clause Reference", "type": "text", "required": False,
+             "placeholder": "e.g., Clause 15 of the Agreement"},
+            {"name": "facts", "label": "Detailed Facts of the Case", "type": "textarea", "required": True,
+             "placeholder": "Chronological facts leading to the dispute"},
+            {"name": "breach_description", "label": "Description of Breach by Respondent", "type": "textarea", "required": True},
+            {"name": "claims", "label": "Detailed Claims", "type": "textarea", "required": True,
+             "placeholder": "List all claims with amounts and basis"},
+            {"name": "total_claim_amount", "label": "Total Claim Amount (₹)", "type": "number", "required": True},
+            {"name": "interest_claimed", "label": "Interest Claimed", "type": "text", "required": False,
+             "placeholder": "e.g., 18% p.a. from date of breach"},
+            {"name": "documents_relied", "label": "Documents Relied Upon", "type": "textarea", "required": False},
+            {"name": "relief_sought", "label": "Prayer / Relief Sought", "type": "textarea", "required": True},
+            *_advocate_fields(),
+        ],
+    },
+
+    # ════════════════════════════════════════════
+    #  EMPLOYMENT & HR
+    # ════════════════════════════════════════════
+    "employment_offer": {
+        "label": "Employment Offer Letter",
+        "category": "employment",
+        "description": "Formal job offer letter with compensation, terms, and conditions",
+        "court_type": "N/A",
+        "icon": "💼",
+        "complexity": "simple",
+        "fields": [
+            {"name": "company_name", "label": "Company / Employer Name", "type": "text", "required": True},
+            {"name": "company_address", "label": "Company Registered Address", "type": "textarea", "required": True},
+            {"name": "company_cin", "label": "Company CIN / GSTIN (optional)", "type": "text", "required": False},
+            {"name": "employee_name", "label": "Employee Full Name", "type": "text", "required": True},
+            {"name": "employee_address", "label": "Employee Address", "type": "textarea", "required": True},
+            {"name": "designation", "label": "Job Title / Designation", "type": "text", "required": True},
+            {"name": "department", "label": "Department", "type": "text", "required": False},
+            {"name": "joining_date", "label": "Date of Joining", "type": "date", "required": True},
+            {"name": "ctc", "label": "Annual CTC (₹)", "type": "number", "required": True},
+            {"name": "probation_months", "label": "Probation Period (months)", "type": "number", "required": False, "default": 6},
+            {"name": "notice_period", "label": "Notice Period (months)", "type": "number", "required": False, "default": 1},
+            {"name": "work_location", "label": "Work Location", "type": "text", "required": True},
+            {"name": "work_type", "label": "Work Type", "type": "select", "required": False,
+             "options": ["On-site", "Remote / WFH", "Hybrid"]},
+            {"name": "reporting_to", "label": "Reporting Manager / Authority", "type": "text", "required": False},
+            {"name": "benefits", "label": "Additional Benefits (PF, Gratuity, Insurance, etc.)", "type": "textarea", "required": False},
+            {"name": "special_terms", "label": "Special Terms or Conditions", "type": "textarea", "required": False},
+        ],
+    },
+    "nda": {
+        "label": "Non-Disclosure Agreement (NDA)",
+        "category": "employment",
+        "description": "Confidentiality agreement to protect sensitive business information",
+        "court_type": "N/A",
+        "icon": "🔒",
+        "complexity": "moderate",
+        "fields": [
+            {"name": "disclosing_party_name", "label": "Disclosing Party Name", "type": "text", "required": True},
+            {"name": "disclosing_party_address", "label": "Disclosing Party Address", "type": "textarea", "required": True},
+            {"name": "disclosing_party_type", "label": "Disclosing Party Type", "type": "select", "required": False,
+             "options": ["Individual", "Company", "LLP", "Partnership Firm", "Startup"]},
+            {"name": "receiving_party_name", "label": "Receiving Party Name", "type": "text", "required": True},
+            {"name": "receiving_party_address", "label": "Receiving Party Address", "type": "textarea", "required": True},
+            {"name": "receiving_party_type", "label": "Receiving Party Type", "type": "select", "required": False,
+             "options": ["Individual", "Company", "LLP", "Partnership Firm", "Startup"]},
+            {"name": "nda_type", "label": "NDA Type", "type": "select", "required": True,
+             "options": ["One-way (unilateral)", "Mutual (bilateral)"]},
+            {"name": "purpose", "label": "Purpose / Context of NDA", "type": "textarea", "required": True,
+             "placeholder": "e.g., Business discussions, potential partnership, employment"},
+            {"name": "confidential_info", "label": "What constitutes Confidential Information?", "type": "textarea", "required": True,
+             "placeholder": "Describe the types of information to be protected"},
+            {"name": "exclusions", "label": "Exclusions from Confidentiality", "type": "textarea", "required": False,
+             "placeholder": "e.g., Publicly available information, independently developed"},
+            {"name": "duration_years", "label": "Confidentiality Period (years)", "type": "number", "required": False, "default": 3},
+            {"name": "governing_law", "label": "Governing Law (jurisdiction)", "type": "text", "required": False, "default": "India"},
+            {"name": "dispute_resolution", "label": "Dispute Resolution", "type": "select", "required": False,
+             "options": ["Arbitration", "Courts at [city]", "Mediation then Arbitration"]},
+            {"name": "city", "label": "City", "type": "text", "required": False},
+        ],
+    },
+
+    # ════════════════════════════════════════════
+    #  PROPERTY & SUCCESSION
+    # ════════════════════════════════════════════
+    "will": {
+        "label": "Will / Testament",
+        "category": "property",
+        "description": "Legal document for distribution of assets after death",
+        "court_type": "Sub-Registrar (optional)",
+        "icon": "📜",
+        "complexity": "advanced",
+        "fields": [
+            {"name": "testator_name", "label": "Testator (Will Maker) Full Name", "type": "text", "required": True},
+            {"name": "testator_father", "label": "Father's / Spouse's Name", "type": "text", "required": True},
+            {"name": "testator_age", "label": "Age", "type": "number", "required": True},
+            {"name": "testator_address", "label": "Permanent Address", "type": "textarea", "required": True},
+            {"name": "testator_religion", "label": "Religion", "type": "text", "required": False},
+            {"name": "testator_id", "label": "PAN / Aadhaar (last 4 digits)", "type": "text", "required": False},
+            {"name": "beneficiaries", "label": "Beneficiaries & Bequests", "type": "textarea", "required": True,
+             "placeholder": "Describe each beneficiary, their relation, and what they inherit"},
+            {"name": "executor_name", "label": "Executor Name (who will carry out the will)", "type": "text", "required": True},
+            {"name": "executor_address", "label": "Executor Address", "type": "textarea", "required": False},
+            {"name": "witness1_name", "label": "Witness 1 Name", "type": "text", "required": True},
+            {"name": "witness2_name", "label": "Witness 2 Name", "type": "text", "required": True},
+            {"name": "assets_description", "label": "Complete List of Assets", "type": "textarea", "required": True,
+             "placeholder": "Property, bank accounts, investments, jewellery, etc."},
+            {"name": "specific_instructions", "label": "Special Instructions / Conditions", "type": "textarea", "required": False},
+            {"name": "previous_will", "label": "Is there a previous will to revoke?", "type": "select", "required": False,
+             "options": ["No", "Yes — this new will revokes all previous wills"]},
+        ],
+    },
+    "gift_deed": {
+        "label": "Gift Deed",
+        "category": "property",
+        "description": "Deed for transfer of property as gift — registration mandatory for immovable property",
+        "court_type": "Sub-Registrar",
+        "icon": "🎁",
+        "complexity": "moderate",
+        "fields": [
+            *_person_fields("donor", "Donor (Giver)", include_id=True),
+            *_person_fields("donee", "Donee (Receiver)", include_id=True),
+            {"name": "relationship", "label": "Relationship between Donor & Donee", "type": "text", "required": True},
+            {"name": "gift_description", "label": "Description of Gift", "type": "textarea", "required": True,
+             "placeholder": "Property details, movable/immovable, value, survey numbers, etc."},
+            {"name": "property_type", "label": "Type of Gift", "type": "select", "required": True,
+             "options": ["Immovable Property (land/building)", "Movable Property", "Shares / Securities", "Jewellery / Valuables", "Cash / Bank Balance", "Other"]},
+            {"name": "market_value", "label": "Approximate Market Value (₹)", "type": "number", "required": False},
+            {"name": "consideration", "label": "Consideration", "type": "select", "required": False,
+             "options": ["Natural love and affection (no money)", "Partial consideration (some amount paid)"]},
+            {"name": "acceptance", "label": "Has Donee accepted the gift?", "type": "select", "required": False,
+             "options": ["Yes - accepted", "Acceptance in this deed"]},
+            {"name": "witness1_name", "label": "Witness 1 Name", "type": "text", "required": True},
+            {"name": "witness2_name", "label": "Witness 2 Name", "type": "text", "required": True},
+            {"name": "state", "label": "State (for stamp duty)", "type": "text", "required": True},
+            {"name": "city", "label": "City", "type": "text", "required": True},
+        ],
+    },
+    "promissory_note": {
+        "label": "Promissory Note / Loan Agreement",
+        "category": "property",
+        "description": "Legal document for lending money with repayment terms",
+        "court_type": "N/A",
+        "icon": "💰",
+        "complexity": "moderate",
+        "fields": [
+            {"name": "lender_name", "label": "Lender / Creditor Full Name", "type": "text", "required": True},
+            {"name": "lender_address", "label": "Lender Address", "type": "textarea", "required": True},
+            {"name": "borrower_name", "label": "Borrower / Debtor Full Name", "type": "text", "required": True},
+            {"name": "borrower_address", "label": "Borrower Address", "type": "textarea", "required": True},
+            {"name": "loan_amount", "label": "Loan Amount (₹)", "type": "number", "required": True},
+            {"name": "loan_amount_words", "label": "Loan Amount in Words", "type": "text", "required": True},
+            {"name": "interest_rate", "label": "Annual Interest Rate (%)", "type": "number", "required": False, "default": 0},
+            {"name": "disbursement_date", "label": "Date of Disbursement", "type": "date", "required": True},
+            {"name": "repayment_date", "label": "Repayment Due Date", "type": "date", "required": True},
+            {"name": "repayment_mode", "label": "Repayment Mode", "type": "select", "required": False,
+             "options": ["Lump sum on due date", "Monthly EMI", "Quarterly instalments", "Half-yearly instalments"]},
+            {"name": "purpose", "label": "Purpose of Loan", "type": "text", "required": False},
+            {"name": "collateral", "label": "Collateral / Security (if any)", "type": "textarea", "required": False},
+            {"name": "witness1_name", "label": "Witness 1 Name", "type": "text", "required": False},
+            {"name": "witness2_name", "label": "Witness 2 Name", "type": "text", "required": False},
+            {"name": "city", "label": "City", "type": "text", "required": False},
+        ],
+    },
+}
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#  Helper functions
+# ═══════════════════════════════════════════════════════════════════════════════
+
+def get_document_type_labels() -> dict[str, str]:
+    """Get {document_type: label} mapping."""
+    return {k: v["label"] for k, v in DOCUMENT_TYPES.items()}
+
+
+def get_document_type_fields(document_type: str) -> list[dict]:
+    """Get field definitions for a document type."""
+    if document_type in DOCUMENT_TYPES:
+        return DOCUMENT_TYPES[document_type].get("fields", [])
+    return []
+
+
+def get_documents_by_category(category: str) -> list[dict]:
+    """Get all document types in a category."""
+    results = []
+    for doc_id, doc in DOCUMENT_TYPES.items():
+        if doc.get("category") == category:
+            results.append({
+                "id": doc_id,
+                "label": doc["label"],
+                "description": doc.get("description", ""),
+                "court_type": doc.get("court_type", "N/A"),
+                "icon": doc.get("icon", "📄"),
+                "complexity": doc.get("complexity", "moderate"),
+            })
+    return results
+
+
+def get_all_templates_by_category() -> dict:
+    """
+    Get all document types organized by category.
+    This is used by the Legal Templates page.
+    """
+    result = {}
+    for cat_id, cat_info in DOCUMENT_CATEGORIES.items():
+        templates = []
+        for doc_id, doc in DOCUMENT_TYPES.items():
+            if doc.get("category") == cat_id:
+                templates.append({
+                    "id": doc_id,
+                    "title": doc["label"],
+                    "description": doc.get("description", ""),
+                    "fields": [f["name"] for f in doc.get("fields", [])],
+                    "court_type": doc.get("court_type", "N/A"),
+                    "icon": doc.get("icon", "📄"),
+                    "complexity": doc.get("complexity", "moderate"),
+                })
+        result[cat_id] = {
+            "label": cat_info["label"],
+            "icon": cat_info["icon"],
+            "color": cat_info["color"],
+            "description": cat_info.get("description", ""),
+            "templates": templates,
+        }
+    return result
+
+
+def get_template_by_id(template_id: str) -> dict | None:
+    """Get a specific template by ID (for legal-templates page compatibility)."""
+    if template_id not in DOCUMENT_TYPES:
+        return None
+    doc = DOCUMENT_TYPES[template_id]
+    cat_id = doc.get("category", "agreements")
+    cat_info = DOCUMENT_CATEGORIES.get(cat_id, {})
+    return {
+        "id": template_id,
+        "title": doc["label"],
+        "description": doc.get("description", ""),
+        "fields": [f["name"] for f in doc.get("fields", [])],
+        "court_type": doc.get("court_type", "N/A"),
+        "icon": doc.get("icon", "📄"),
+        "complexity": doc.get("complexity", "moderate"),
+        "category_id": cat_id,
+        "category_label": cat_info.get("label", ""),
+    }

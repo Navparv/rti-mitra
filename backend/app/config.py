@@ -1,5 +1,5 @@
 """
-RTI Mitra — Application Configuration
+Navparv — Application Configuration
 Loads settings from environment variables via pydantic-settings.
 """
 
@@ -11,14 +11,18 @@ from typing import Optional
 class Settings(BaseSettings):
     # ── App ──
     APP_ENV: str = "development"
+    # Product / brand name (used in emails, PDFs, notifications)
+    PRODUCT_NAME: str = "Navparv"
+    # Canonical site URL (used in emails, PDFs, sitemaps)
+    SITE_URL: str = "https://navparv.com"
     # Public site domain (used for emails, canonical URLs)
-    SITE_DOMAIN: str = "rti.navparv.com"
+    SITE_DOMAIN: str = "navparv.com"
     # Frontend URL (where the Next.js app is hosted)
-    FRONTEND_URL: str = "https://rti.navparv.com"
+    FRONTEND_URL: str = "https://navparv.com"
     # CORS origins (comma-separated)
-    CORS_ORIGINS: str = "https://rti.navparv.com,https://www.rti.navparv.com,http://localhost:3000,http://127.0.0.1:3000"
+    CORS_ORIGINS: str = "https://navparv.com,https://www.navparv.com,http://localhost:3000,http://127.0.0.1:3000"
     # Contact/support email
-    CONTACT_EMAIL: str = "contact@rti.navparv.com"
+    CONTACT_EMAIL: str = "contact@navparv.com"
     # ── Mail server (SMTP) ──
     MAIL_HOST: str = ""
     MAIL_PORT: int = 587
@@ -55,6 +59,9 @@ class Settings(BaseSettings):
     # ── Google OAuth ──
     GOOGLE_CLIENT_ID: str = ""
     GOOGLE_CLIENT_SECRET: str = ""
+
+    # ── YouTube Data API ──
+    YOUTUBE_API_KEY: str = ""
 
     # ── JWT ──
     JWT_SECRET_KEY: str = ""

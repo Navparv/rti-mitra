@@ -1,5 +1,5 @@
 """
-RTI Mitra — Real-Time Exchange Rate Service
+Navparv — Real-Time Exchange Rate Service
 
 Fetches live USD/INR conversion rates from a free public API.
 Caches the rate for 1 hour to avoid hammering the endpoint.

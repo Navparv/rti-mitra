@@ -1,5 +1,5 @@
 """
-RTI Mitra — Filing & Delivery Router
+Navparv — Filing & Delivery Router
 Handles:
   - Filing RTI via email to PIO
   - Setting filing method (self/email/efiling/post)
@@ -224,7 +224,7 @@ async def request_filing_assistance(
     user=Depends(get_current_user),
 ):
     """
-    User requests RTI Mitra to file the RTI on their behalf.
+    User requests filing on their behalf.
     Marks the application and notifies admin via email.
     """
     from app.config import settings
@@ -263,7 +263,7 @@ async def request_filing_assistance(
         id=uuid.uuid4(),
         application_id=app.id,
         event="Filing assistance requested",
-        description=f"User requested RTI Mitra to file on their behalf.{(' Notes: ' + body.notes) if body.notes else ''}",
+        description=f"User requested {settings.PRODUCT_NAME} to file on their behalf.{(' Notes: ' + body.notes) if body.notes else ''}",
         is_completed=False,
     ))
 

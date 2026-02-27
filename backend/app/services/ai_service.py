@@ -1,5 +1,5 @@
 """
-RTI Mitra — AI Draft Generation Service
+Navparv — AI Draft Generation Service
 Multi-step prompt chain using OpenAI GPT-4o:
   1. Intent Classifier — Is this an RTI-eligible issue?
   2. Entity Extractor — Extract department, location, date range, specific records
@@ -7,7 +7,6 @@ Multi-step prompt chain using OpenAI GPT-4o:
   4. Draft Generator — Produce the final legally structured RTI application
 """
 
-import json
 import time
 import uuid
 import logging
@@ -70,10 +69,10 @@ Respond ONLY in valid JSON:
 async def classify_intent(grievance: str) -> tuple[IntentClassification, dict]:
     """Step 1: Determine if the grievance is RTI-eligible. Returns (result, usage_info)."""
     start = time.perf_counter()
-    response = await client.chat.completions.create(
+    response = await client.beta.chat.completions.parse(
         model=MODEL,
-        temperature=0.1,
-        response_format={"type": "json_object"},
+        temperature=1,
+        response_format=IntentClassification,
         messages=[
             {"role": "system", "content": INTENT_SYSTEM_PROMPT},
             {"role": "user", "content": f"Classify this grievance:\n\n\"{grievance}\""},
@@ -81,13 +80,12 @@ async def classify_intent(grievance: str) -> tuple[IntentClassification, dict]:
     )
     elapsed = int((time.perf_counter() - start) * 1000)
     inp, out = _extract_usage(response)
-    try:
-        data = json.loads(response.choices[0].message.content)
-    except json.JSONDecodeError:
-        logger.warning(f"Intent classifier returned invalid JSON: {response.choices[0].message.content[:200]}")
-        data = {"is_rti_eligible": True, "category": "rti", "confidence": 0.5, "reason": "AI response parsing failed — defaulting to RTI eligible."}
+    parsed = response.choices[0].message.parsed
+    if parsed is None:
+        logger.warning("Intent classifier returned unparseable response, using defaults.")
+        parsed = IntentClassification(is_rti_eligible=True, category="rti", confidence=0.5, reason="AI response parsing failed — defaulting to RTI eligible.")
     usage_info = {"feature": "draft_intent", "model": MODEL, "input_tokens": inp, "output_tokens": out, "duration_ms": elapsed}
-    return IntentClassification(**data), usage_info
+    return parsed, usage_info
 
 
 # ───────────────────────────────────────────
@@ -117,10 +115,10 @@ Respond ONLY in valid JSON:
 async def extract_entities(grievance: str, department: str, location: str) -> tuple[ExtractedEntities, dict]:
     """Step 2: Extract structured entities from the grievance. Returns (result, usage_info)."""
     start = time.perf_counter()
-    response = await client.chat.completions.create(
+    response = await client.beta.chat.completions.parse(
         model=MODEL,
-        temperature=0.1,
-        response_format={"type": "json_object"},
+        temperature=1,
+        response_format=ExtractedEntities,
         messages=[
             {"role": "system", "content": ENTITY_SYSTEM_PROMPT},
             {
@@ -135,13 +133,12 @@ async def extract_entities(grievance: str, department: str, location: str) -> tu
     )
     elapsed = int((time.perf_counter() - start) * 1000)
     inp, out = _extract_usage(response)
-    try:
-        data = json.loads(response.choices[0].message.content)
-    except json.JSONDecodeError:
-        logger.warning(f"Entity extractor returned invalid JSON: {response.choices[0].message.content[:200]}")
-        data = {"department": department, "location": location, "date_range": None, "specific_records": [], "key_issues": []}
+    parsed = response.choices[0].message.parsed
+    if parsed is None:
+        logger.warning("Entity extractor returned unparseable response, using defaults.")
+        parsed = ExtractedEntities(department=department, location=location, date_range=None, specific_records=[], key_issues=[])
     usage_info = {"feature": "draft_entities", "model": MODEL, "input_tokens": inp, "output_tokens": out, "duration_ms": elapsed}
-    return ExtractedEntities(**data), usage_info
+    return parsed, usage_info
 
 
 # ───────────────────────────────────────────
@@ -195,7 +192,7 @@ async def refine_grievance(grievance: str, entities: ExtractedEntities, attachme
 
     response = await client.chat.completions.create(
         model=MODEL,
-        temperature=0.3,
+        temperature=1,
         messages=[
             {"role": "system", "content": REFINER_SYSTEM_PROMPT},
             {"role": "user", "content": user_content},
@@ -322,7 +319,7 @@ Language preference for response: {request.language.value}"""
 
     response = await client.chat.completions.create(
         model=MODEL,
-        temperature=0.2,
+        temperature=1,
         messages=[
             {"role": "system", "content": _get_draft_system_prompt(request.language)},
             {"role": "user", "content": user_message},
@@ -447,7 +444,7 @@ Please generate a complete First Appeal addressed to the First Appellate Authori
 
     response = await client.chat.completions.create(
         model=MODEL,
-        temperature=0.2,
+        temperature=1,
         messages=[
             {"role": "system", "content": FIRST_APPEAL_SYSTEM_PROMPT},
             {"role": "user", "content": user_message},
@@ -517,7 +514,7 @@ Please generate a complete Second Appeal addressed to the {commission}."""
 
     response = await client.chat.completions.create(
         model=MODEL,
-        temperature=0.2,
+        temperature=1,
         messages=[
             {"role": "system", "content": SECOND_APPEAL_SYSTEM_PROMPT},
             {"role": "user", "content": user_message},

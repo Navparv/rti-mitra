@@ -1,6 +1,6 @@
 Welcome to {{ BRAND_NAME }}, {{ first_name }}!
 
-You've just joined India's non-profit RTI filing platform.
+You've just joined India's most advanced AI-powered legal platform.
 
 Here's how to get started:
 1. Draft your first RTI - Tell us your complaint in any language

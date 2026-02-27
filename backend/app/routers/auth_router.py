@@ -1,5 +1,5 @@
 """
-RTI Mitra — Authentication API Router
+Navparv — Authentication API Router
 Handles Google Sign-In, token refresh, user profile, and logout.
 """
 

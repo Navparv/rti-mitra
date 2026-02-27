@@ -1,5 +1,5 @@
 """
-RTI Mitra — PIO Directory Lookup Service
+Navparv — PIO Directory Lookup Service
 Uses a combination of:
   - Local PostgreSQL search (fuzzy text matching on pio_directory table)
   - OpenAI Responses API with web_search tool for real-time PIO lookup

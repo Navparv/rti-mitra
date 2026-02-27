@@ -72,6 +72,7 @@ class DraftRequest(BaseModel):
     applicant_address: str = Field(..., min_length=5, max_length=1000)
     applicant_phone: Optional[str] = Field(None, max_length=20)
     attachments: Optional[list[dict]] = None  # Each item: {id, filename, doc_name, doc_description, text_content}
+    quality_mode: str = Field(default="standard", description="Generation quality: quick, standard, professional, premium")
 
 
 class IntentClassification(BaseModel):
@@ -191,6 +192,8 @@ class ApplicationSummary(BaseModel):
     location: Optional[str] = None
     state: Optional[str] = None
     district: Optional[str] = None
+    is_shared: bool = False
+    share_token: Optional[str] = None
 
 
 class TrackingResponse(BaseModel):
@@ -412,7 +415,7 @@ class SetFilingMethodRequest(BaseModel):
 
 
 class RequestFilingAssistanceRequest(BaseModel):
-    """User requests RTI Mitra to file the RTI on their behalf."""
+    """User requests filing on their behalf."""
     application_number: str
     pio_email: Optional[str] = Field(None, description="PIO email if known")
     notes: Optional[str] = Field(None, max_length=1000, description="Any special instructions")
@@ -483,6 +486,9 @@ class LawyerCreate(BaseModel):
     phone: Optional[str] = None
     city: str = Field(..., max_length=200)
     state: str = Field(..., max_length=200)
+    address: Optional[str] = None
+    bar_council_id: Optional[str] = None
+    enrollment_year: Optional[int] = None
     specializations: Optional[list[str]] = []
     experience_years: int = 0
     consultation_fee: float = 500.0
@@ -490,6 +496,7 @@ class LawyerCreate(BaseModel):
     photo_url: Optional[str] = None
     google_maps_link: Optional[str] = None
     languages: Optional[list[str]] = []
+    services: Optional[list[dict]] = None  # [{name, description, price, duration_minutes}]
     is_verified: bool = False
     is_active: bool = True
 
@@ -500,6 +507,9 @@ class LawyerUpdate(BaseModel):
     phone: Optional[str] = None
     city: Optional[str] = Field(None, max_length=200)
     state: Optional[str] = Field(None, max_length=200)
+    address: Optional[str] = None
+    bar_council_id: Optional[str] = None
+    enrollment_year: Optional[int] = None
     specializations: Optional[list[str]] = None
     experience_years: Optional[int] = None
     consultation_fee: Optional[float] = None
@@ -507,8 +517,47 @@ class LawyerUpdate(BaseModel):
     photo_url: Optional[str] = None
     google_maps_link: Optional[str] = None
     languages: Optional[list[str]] = None
+    services: Optional[list[dict]] = None
     is_verified: Optional[bool] = None
     is_active: Optional[bool] = None
+
+
+class LawyerRegister(BaseModel):
+    """Schema for lawyer self-registration."""
+    name: str = Field(..., max_length=300)
+    phone: Optional[str] = None
+    city: str = Field(..., max_length=200)
+    state: str = Field(..., max_length=200)
+    address: Optional[str] = None
+    bar_council_id: Optional[str] = None
+    enrollment_year: Optional[int] = None
+    specializations: list[str] = []
+    experience_years: int = 0
+    consultation_fee: float = 500.0
+    bio: Optional[str] = None
+    photo_url: Optional[str] = None
+    google_maps_link: Optional[str] = None
+    languages: list[str] = ["English"]
+    services: Optional[list[dict]] = None
+
+
+class LawyerSelfUpdate(BaseModel):
+    """Schema for lawyer updating their own profile."""
+    name: Optional[str] = Field(None, max_length=300)
+    phone: Optional[str] = None
+    city: Optional[str] = Field(None, max_length=200)
+    state: Optional[str] = Field(None, max_length=200)
+    address: Optional[str] = None
+    bar_council_id: Optional[str] = None
+    enrollment_year: Optional[int] = None
+    specializations: Optional[list[str]] = None
+    experience_years: Optional[int] = None
+    consultation_fee: Optional[float] = None
+    bio: Optional[str] = None
+    photo_url: Optional[str] = None
+    google_maps_link: Optional[str] = None
+    languages: Optional[list[str]] = None
+    services: Optional[list[dict]] = None
 
 
 class LawyerResponse(BaseModel):
@@ -519,6 +568,9 @@ class LawyerResponse(BaseModel):
     phone: Optional[str] = None
     city: str
     state: str
+    address: Optional[str] = None
+    bar_council_id: Optional[str] = None
+    enrollment_year: Optional[int] = None
     specializations: list[str] = []
     experience_years: int = 0
     consultation_fee: float = 500.0
@@ -526,6 +578,7 @@ class LawyerResponse(BaseModel):
     photo_url: Optional[str] = None
     google_maps_link: Optional[str] = None
     languages: list[str] = []
+    services: Optional[list[dict]] = None
     is_verified: bool = False
     is_active: bool = True
     rating: float = 0.0
@@ -573,7 +626,7 @@ class BlogPostCreate(BaseModel):
     meta_title: Optional[str] = Field(None, max_length=200)
     meta_description: Optional[str] = Field(None, max_length=500)
     featured_image: Optional[str] = None
-    author: str = "RTI Mitra Team"
+    author: str = "Navparv Team"
     status: str = "draft"
 
 
@@ -613,3 +666,217 @@ class BlogPostListResponse(BaseModel):
     total: int
     page: int
     page_size: int
+
+
+# ══════════════════════════════════════════
+#  LLM Structured Output Models
+#  Used with client.beta.chat.completions.parse()
+# ══════════════════════════════════════════
+
+# ── Complaint Service ──
+
+class EscalationStep(BaseModel):
+    step: int
+    authority: str
+    action: str
+    timeline: str
+    portal_url: Optional[str] = None
+
+class ComplaintAIResponse(BaseModel):
+    """Structured response from LLM for complaint generation."""
+    authority_name: str
+    authority_address: str
+    authority_type: str
+    authority_portal_url: Optional[str] = None
+    complaint_text: str
+    escalation_ladder: List[EscalationStep] = []
+    confidence: float = Field(ge=0.0, le=1.0)
+    important_deadlines: Optional[str] = None
+
+
+# ── Legal Notice Service ──
+
+class LegalGround(BaseModel):
+    law: str
+    section: str
+    description: str
+
+class LegalNoticeAIResponse(BaseModel):
+    """Structured response from LLM for legal notice generation."""
+    notice_text: str
+    legal_grounds: List[LegalGround] = []
+    next_steps: List[str] = []
+    confidence: float = Field(ge=0.0, le=1.0)
+    notice_type_detected: str
+
+
+# ── Legal Advisor Service ──
+
+class ApplicableLaw(BaseModel):
+    law: str
+    section: str
+    title: str
+    relevance: str
+
+class PossibleAction(BaseModel):
+    action: str
+    description: str
+    authority: str
+    timeline: str
+    cost: str
+    success_likelihood: str
+    priority: int
+
+class RiskTimeline(BaseModel):
+    risk: str
+    probability: str
+    timeline: str
+
+class LegalAdvisorAIResponse(BaseModel):
+    """Structured response from LLM for legal advisor queries."""
+    category: str
+    summary: str
+    applicable_laws: List[ApplicableLaw] = []
+    possible_actions: List[PossibleAction] = []
+    risks_and_timelines: List[RiskTimeline] = []
+    cost_approximation: Optional[str] = None
+    lawyer_needed: bool = False
+    lawyer_reason: Optional[str] = None
+    limitation_period: Optional[str] = None
+
+
+# ── Legal Translator Service ──
+
+class KeyObligation(BaseModel):
+    obligation: str
+    deadline: str
+    consequence: str
+
+class Deadline(BaseModel):
+    item: str
+    date: str
+    importance: str
+
+class RiskIfIgnored(BaseModel):
+    risk: str
+    severity: str
+    explanation: str
+
+class SuggestedAction(BaseModel):
+    action: str
+    priority: str
+    description: str
+
+class LegalTranslationAIResponse(BaseModel):
+    """Structured response from LLM for legal document translation."""
+    document_summary: str
+    plain_explanation: str
+    key_obligations: List[KeyObligation] = []
+    deadlines: List[Deadline] = []
+    risks_if_ignored: List[RiskIfIgnored] = []
+    suggested_actions: List[SuggestedAction] = []
+    red_flags: List[str] = []
+    document_type_detected: str
+
+
+# ── YouTube Analysis Service ──
+
+class YTCommentAnalysisResponse(BaseModel):
+    """Structured response from LLM for YouTube comment analysis."""
+    rti_relevance_score: float = Field(ge=0.0, le=1.0)
+    rti_topics: List[str] = []
+    intent: str
+    sentiment: str
+    language: str
+    brief_summary: str
+
+
+# ── YouTube Draft Reply Service ──
+
+class YTDraftReplyResponse(BaseModel):
+    """Structured response from LLM for YouTube reply drafting."""
+    draft_reply: str
+    confidence: float = Field(ge=0.0, le=1.0)
+    reasoning: str
+
+
+# ── Document Generator Service ──
+
+class DocumentParty(BaseModel):
+    """A structured party in a legal document."""
+    role: str  # e.g. "LANDLORD", "TENANT", "DONOR", "TESTATOR"
+    name: str
+    parent_spouse_name: Optional[str] = None
+    age: Optional[int] = None
+    address: Optional[str] = None
+    id_reference: Optional[str] = None  # PAN / Aadhaar last 4 etc.
+
+class DocumentClause(BaseModel):
+    """A single clause/section in a generated legal document."""
+    clause_number: str
+    title: str
+    text: str
+
+class DocumentLegalNote(BaseModel):
+    """Legal notes/advisories for a generated document."""
+    note: str
+    importance: str  # high | medium | low
+
+class DocumentSignatory(BaseModel):
+    """Signature block entry for a party or witness."""
+    role: str  # "LANDLORD", "TENANT", "WITNESS 1", etc.
+    name: str
+    label: Optional[str] = None  # "First Party", "Second Party", "Witness"
+
+class DocumentGeneratorAIResponse(BaseModel):
+    """Structured response from LLM for legal document generation.
+    The AI returns a fully structured document with separate sections
+    so that PDF/DOCX renderers can produce beautifully formatted output."""
+    document_title: str
+    document_type_detected: str
+
+    # ── Structured sections ──
+    preamble: str = ""  # Opening text — recitals, "This Agreement is made on ..." etc.
+    party_details: List[DocumentParty] = []
+    definitions: Optional[str] = None  # Optional definitions / interpretation section
+    clauses: List[DocumentClause] = []
+    additional_terms: Optional[str] = None  # Any extra terms not fitting into clauses
+
+    # ── Signature & witness blocks ──
+    signatories: List[DocumentSignatory] = []
+    witness_count: int = 2
+
+    # ── Legal metadata ──
+    legal_notes: List[DocumentLegalNote] = []
+    stamp_duty_info: Optional[str] = None
+    registration_info: Optional[str] = None
+
+    # ── Quality ──
+    confidence: float = Field(ge=0.0, le=1.0)
+
+    # ── Full-text fallback (always generated for backward compat & editor) ──
+    document_text: str
+
+
+# ── FIR Drafting Service ──
+
+class ApplicableSection(BaseModel):
+    code: str  # "IPC" or "BNS" or special act name
+    section: str
+    title: str
+    description: str
+    is_cognizable: bool = True
+    is_bailable: bool = True
+
+class FIRAIResponse(BaseModel):
+    """Structured response from LLM for FIR generation."""
+    fir_text: str
+    applicable_sections: List[ApplicableSection] = []
+    offence_classification: str  # cognizable_non_bailable | cognizable_bailable | non_cognizable
+    jurisdiction_guidance: str
+    filing_steps: List[str] = []
+    evidence_checklist: List[str] = []
+    if_police_refuse: str
+    online_filing_info: Optional[str] = None
+    confidence: float = Field(ge=0.0, le=1.0)
+    important_timelines: Optional[str] = None

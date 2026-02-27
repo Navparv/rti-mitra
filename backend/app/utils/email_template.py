@@ -1,5 +1,5 @@
 """
-RTI Mitra — Shared Email Template Shell
+Navparv — Shared Email Template Shell
 A single, consistent email design wrapper used across ALL emails.
 Import `email_wrapper` and pass in your body HTML.
 Use `render_email(name, **ctx)` to render a Jinja2 template from templates/emails/.
@@ -9,11 +9,13 @@ import logging
 from pathlib import Path
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
+from app.config import settings
+
 logger = logging.getLogger(__name__)
 
-SITE_URL = "https://rtimitra.com"
+SITE_URL = settings.SITE_URL
 BRAND_COLOR = "#2563eb"   # blue-600
-BRAND_NAME = "RTI Mitra"
+BRAND_NAME = settings.PRODUCT_NAME
 
 # ── Jinja2 environment ──
 TEMPLATE_DIR = Path(__file__).resolve().parent.parent / "templates" / "emails"
@@ -58,9 +60,9 @@ def email_wrapper(title: str, body_html: str) -> str:
 
 <!-- Header -->
 <tr><td style="background:linear-gradient(135deg,{BRAND_COLOR},#06b6d4);padding:32px 40px;text-align:center;">
-<div style="display:inline-block;width:48px;height:48px;background:rgba(255,255,255,0.2);border-radius:12px;line-height:48px;font-size:24px;font-weight:bold;color:#fff;margin-bottom:8px;">R</div>
+<div style="display:inline-block;width:48px;height:48px;background:rgba(255,255,255,0.2);border-radius:12px;line-height:48px;font-size:24px;font-weight:bold;color:#fff;margin-bottom:8px;">N</div>
 <h1 style="margin:8px 0 0;color:#ffffff;font-size:22px;font-weight:700;letter-spacing:-0.3px;">{BRAND_NAME}</h1>
-<p style="margin:4px 0 0;color:rgba(255,255,255,0.8);font-size:13px;">Non-Profit RTI Filing Platform for Every Indian Citizen</p>
+<p style="margin:4px 0 0;color:rgba(255,255,255,0.8);font-size:13px;">AI-Powered Legal Tech for Every Indian Citizen</p>
 </td></tr>
 
 <!-- Body -->
@@ -76,7 +78,7 @@ def email_wrapper(title: str, body_html: str) -> str:
 <a href="{SITE_URL}/terms" style="color:#64748b;">Terms</a> &middot;
 <a href="{SITE_URL}/contact" style="color:#64748b;">Contact Us</a>
 </p>
-<p style="margin:8px 0 0;color:#cbd5e1;font-size:11px;">&copy; 2026 {BRAND_NAME} &mdash; A Non-Profit Initiative</p>
+<p style="margin:8px 0 0;color:#cbd5e1;font-size:11px;">&copy; 2026 {BRAND_NAME} &mdash; AI-Powered Legal Tech</p>
 </td></tr>
 
 </table>

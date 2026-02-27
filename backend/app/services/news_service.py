@@ -15,6 +15,8 @@ from xml.etree import ElementTree
 
 import httpx
 
+from app.config import settings
+
 logger = logging.getLogger(__name__)
 
 # ── Cache ──
@@ -88,7 +90,7 @@ STATIC_CIRCULARS = [
         "id": "know-your-rights",
         "title": "Key RTI Timelines Every Citizen Should Know",
         "summary": "30 days: PIO must respond to your RTI. 35 days: For transferred applications. 48 hours: Life/liberty matters. 30 days: File first appeal to First Appellate Authority. 90 days: File second appeal to Information Commission.",
-        "source": "RTI Mitra",
+        "source": settings.PRODUCT_NAME,
         "category": "know_your_rights",
         "icon": "📖",
         "url": "/learn",
@@ -183,7 +185,7 @@ async def fetch_rti_news(force_refresh: bool = False) -> dict:
     try:
         async with httpx.AsyncClient(
             follow_redirects=True,
-            headers={"User-Agent": "RTI-Mitra-Bot/1.0 (+https://rti-mitra.fly.dev)"}
+            headers={"User-Agent": f"{settings.PRODUCT_NAME}-Bot/1.0 (+{settings.SITE_URL})"}
         ) as client:
             tasks = [_fetch_single_feed(client, feed) for feed in RSS_FEEDS]
             results = await asyncio.gather(*tasks, return_exceptions=True)

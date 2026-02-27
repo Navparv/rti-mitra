@@ -176,8 +176,8 @@ def main():
 
             # Override production-specific values
             secrets_dict["APP_ENV"] = "production"
-            secrets_dict["FRONTEND_URL"] = "https://rti.navparv.com"
-            secrets_dict["CORS_ORIGINS"] = "https://rti.navparv.com"
+            secrets_dict["FRONTEND_URL"] = "https://navparv.com"
+            secrets_dict["CORS_ORIGINS"] = "https://navparv.com"
 
             if secrets_dict:
                 # Convert dict to list of KEY=VAL strings

@@ -12,8 +12,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.schemas.rti_schemas import PIOSearchResponse, PIOAISearchResponse, PIORecord
 from app.services.pio_service import search_pio_directory, ai_search_pio, list_pios_from_db, get_pio_by_id_from_db
 from app.models.database import get_db
-from app.models.rti_models import SavedPIO, SavedPIOSearch
+from app.models.rti_models import SavedPIO, SavedPIOSearch, User
 from app.routers.auth_router import get_optional_user, get_current_user
+from app.services.token_service import check_legal_tool_can_use, deduct_credits
+from app.services.fee_service import get_fee
+
+import logging
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/pio", tags=["PIO Directory"])
 
@@ -55,6 +60,14 @@ async def ai_search_pio_endpoint(
     Uses OpenAI Responses API with the `web_search` tool to find PIO details
     from official government websites (.gov.in, .nic.in) in real time.
     """
+    # Credit / eligibility check for authenticated users
+    is_free = True
+    if user:
+        eligibility = await check_legal_tool_can_use(db, user, "pio_ai_search")
+        if not eligibility["allowed"]:
+            raise HTTPException(status_code=402, detail=eligibility["reason"])
+        is_free = eligibility["is_free"]
+
     result = await ai_search_pio(
         query=q,
         state=state,
@@ -64,6 +77,24 @@ async def ai_search_pio_endpoint(
         db=db,
         user_id=user.id if user else None,
     )
+
+    # Deduct credits for authenticated non-free uses
+    # (record_token_usage is already handled inside pio_service)
+    if user and not is_free and result.token_usage:
+        total_cost = result.token_usage.total_cost_inr or 0
+        if total_cost > 0:
+            from sqlalchemy import select as sa_select
+            db_user = (await db.execute(sa_select(User).where(User.id == user.id))).scalar_one()
+            try:
+                await deduct_credits(
+                    db, db_user,
+                    amount=total_cost,
+                    feature="pio_ai_search",
+                    description=f"PIO AI Search: '{q[:50]}' — AI ₹{result.token_usage.ai_cost_inr:.2f} + Platform ₹{result.token_usage.platform_fee_inr:.2f}",
+                )
+            except ValueError as ve:
+                logger.error(f"Credit deduction failed for pio_ai_search: {ve}")
+
     await db.commit()
     return result
 

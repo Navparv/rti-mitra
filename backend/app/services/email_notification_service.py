@@ -23,7 +23,7 @@ def send_new_enquiry_emails(enquiry: dict) -> None:
 
     try:
         ack_to = enquiry.get('email')
-        ack_subject = "We received your enquiry — RTI Mitra"
+        ack_subject = f"We received your enquiry — {settings.PRODUCT_NAME}"
         ack_body = render_email("ack.txt", settings=settings, enquiry=enquiry)
         ack_html = render_email("ack.html", settings=settings, enquiry=enquiry)
         send_email_sync(ack_to, ack_subject, ack_body, ack_html)

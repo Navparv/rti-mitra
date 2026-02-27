@@ -1,5 +1,5 @@
 """
-RTI Mitra — Email Service
+Navparv — Email Service
 Sends emails via SMTP (PurelyMail) or HTTP API.
 Used for:
   - Filing RTI applications via email to PIO
@@ -134,6 +134,122 @@ async def send_rti_via_email(
         cc=cc if cc else None,
         attachments=attachments if attachments else None,
         reply_to=applicant_email,
+    )
+
+
+async def send_complaint_via_email(
+    authority_email: str,
+    complaint_id: str,
+    complaint_content: str,
+    complainant_name: str,
+    against_entity: str,
+    complaint_type: str,
+    complainant_email: Optional[str] = None,
+    pdf_bytes: Optional[bytes] = None,
+    cc_self: bool = True,
+) -> dict:
+    """
+    Send a complaint to the authority via email.
+    Attaches the PDF if provided.
+    """
+    subject = f"Formal Complaint — {against_entity} — Ref {complaint_id}"
+
+    body_text = render_email(
+        "complaint_filing.txt",
+        complaint_id=complaint_id,
+        complainant_name=complainant_name,
+        against_entity=against_entity,
+        complaint_type=complaint_type,
+        complaint_content=complaint_content[:5000],
+    )
+
+    body_html = render_email(
+        "complaint_filing.html",
+        complaint_id=complaint_id,
+        complainant_name=complainant_name,
+        against_entity=against_entity,
+        complaint_type=complaint_type,
+        complaint_content=complaint_content[:5000],
+    )
+
+    attachments = []
+    if pdf_bytes:
+        attachments.append({
+            "filename": f"Complaint-{complaint_id}.pdf",
+            "content_bytes": pdf_bytes,
+            "content_type": "application/pdf",
+        })
+
+    cc = []
+    if cc_self and complainant_email:
+        cc.append(complainant_email)
+
+    return await send_email(
+        to=authority_email,
+        subject=subject,
+        body_text=body_text,
+        body_html=body_html,
+        cc=cc if cc else None,
+        attachments=attachments if attachments else None,
+        reply_to=complainant_email,
+    )
+
+
+async def send_notice_via_email(
+    recipient_email: str,
+    notice_id: str,
+    notice_content: str,
+    sender_name: str,
+    recipient_name: str,
+    notice_type: str,
+    sender_email: Optional[str] = None,
+    pdf_bytes: Optional[bytes] = None,
+    cc_self: bool = True,
+) -> dict:
+    """
+    Send a legal notice to the recipient via email.
+    Attaches the PDF if provided.
+    """
+    subject = f"Legal Notice — {sender_name} — Ref {notice_id}"
+
+    body_text = render_email(
+        "notice_filing.txt",
+        notice_id=notice_id,
+        sender_name=sender_name,
+        recipient_name=recipient_name,
+        notice_type=notice_type,
+        notice_content=notice_content[:5000],
+    )
+
+    body_html = render_email(
+        "notice_filing.html",
+        notice_id=notice_id,
+        sender_name=sender_name,
+        recipient_name=recipient_name,
+        notice_type=notice_type,
+        notice_content=notice_content[:5000],
+    )
+
+    attachments = []
+    if pdf_bytes:
+        attachments.append({
+            "filename": f"Legal-Notice-{notice_id}.pdf",
+            "content_bytes": pdf_bytes,
+            "content_type": "application/pdf",
+        })
+
+    cc = []
+    if cc_self and sender_email:
+        cc.append(sender_email)
+
+    return await send_email(
+        to=recipient_email,
+        subject=subject,
+        body_text=body_text,
+        body_html=body_html,
+        cc=cc if cc else None,
+        attachments=attachments if attachments else None,
+        reply_to=sender_email,
     )
 
 

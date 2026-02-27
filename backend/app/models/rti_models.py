@@ -1,5 +1,5 @@
 """
-SQLAlchemy ORM models for RTI Mitra.
+SQLAlchemy ORM models for Navparv.
 """
 
 import uuid
@@ -194,6 +194,16 @@ class RTIApplication(Base):
     # PDF
     pdf_url = Column(String(500), nullable=True)
 
+    # Sharing
+    is_shared = Column(Boolean, default=False, nullable=False, server_default="false")
+    share_token = Column(String(64), unique=True, nullable=True, index=True)
+
+    # Version tracking for regeneration
+    parent_id = Column(UUID(as_uuid=True), ForeignKey("rti_applications.id"), nullable=True)
+    version_number = Column(Integer, default=1)
+    quality_mode = Column(String(30), default="standard")  # quick | standard | professional | premium
+    generation_metadata = Column(JSON, nullable=True)  # {model, tokens_used, temperature, ...}
+
     # Timestamps
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
@@ -204,6 +214,7 @@ class RTIApplication(Base):
     timeline_events = relationship("TimelineEvent", back_populates="application", order_by="TimelineEvent.created_at")
     attachments = relationship("Attachment", back_populates="application")
     responses = relationship("RTIResponse", back_populates="application", order_by="RTIResponse.received_date")
+    parent = relationship("RTIApplication", remote_side="RTIApplication.id", backref="versions")
 
 
 class TimelineEvent(Base):
@@ -563,16 +574,21 @@ class ReminderLog(Base):
 class Lawyer(Base):
     """
     Lawyer / RTI Advocate directory – profiles for consultation bookings.
+    Lawyers sign up via the same User account (Google / OTP) and claim a profile.
     """
     __tablename__ = "lawyers"
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True, unique=True, index=True)
     name = Column(String(300), nullable=False)
     slug = Column(String(300), unique=True, nullable=False, index=True)
     email = Column(String(320), nullable=True)
     phone = Column(String(20), nullable=True)
     city = Column(String(200), nullable=False)
     state = Column(String(200), nullable=False, index=True)
+    address = Column(Text, nullable=True)
+    bar_council_id = Column(String(100), nullable=True)     # e.g. "MH/123/2015"
+    enrollment_year = Column(Integer, nullable=True)         # Year of bar enrollment
     specializations = Column(ARRAY(String), default=[])    # e.g. ["RTI", "Consumer", "Property"]
     experience_years = Column(Integer, default=0)
     consultation_fee = Column(Float, default=500.0)          # INR
@@ -580,12 +596,15 @@ class Lawyer(Base):
     photo_url = Column(Text, nullable=True)
     google_maps_link = Column(Text, nullable=True)
     languages = Column(ARRAY(String), default=[])            # e.g. ["Hindi", "English"]
+    services = Column(JSON, nullable=True)                   # [{name, description, price, duration_minutes}, ...]
     is_verified = Column(Boolean, default=False)
     is_active = Column(Boolean, default=True)
     rating = Column(Float, default=0.0)
     total_consultations = Column(Integer, default=0)
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+    owner = relationship("User", foreign_keys=[user_id])
 
 
 class LawyerBooking(Base):
@@ -628,7 +647,7 @@ class BlogPost(Base):
     meta_title = Column(String(200), nullable=True)
     meta_description = Column(String(500), nullable=True)
     featured_image = Column(Text, nullable=True)
-    author = Column(String(200), default="RTI Mitra Team")
+    author = Column(String(200), default="Navparv Team")
     status = Column(String(30), default="draft", index=True)  # "draft" | "published"
     published_at = Column(DateTime, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
@@ -648,3 +667,374 @@ class NewsletterSubscriber(Base):
     source = Column(String(50), default="footer")   # "footer" | "blog" | "contact" etc.
     subscribed_at = Column(DateTime, default=datetime.utcnow)
     unsubscribed_at = Column(DateTime, nullable=True)
+
+
+# ── YouTube Outreach Agent ──
+
+class YTVideo(Base):
+    """
+    Discovered YouTube videos related to RTI topics.
+    """
+    __tablename__ = "yt_videos"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    video_id = Column(String(20), unique=True, nullable=False, index=True)
+    title = Column(String(500), nullable=False)
+    channel_id = Column(String(50), nullable=True)
+    channel_title = Column(String(300), nullable=True)
+    description = Column(Text, nullable=True)
+    published_at = Column(DateTime, nullable=True)
+    view_count = Column(Integer, default=0)
+    comment_count = Column(Integer, default=0)
+    language = Column(String(20), nullable=True)
+    is_processed = Column(Boolean, default=False)
+    discovered_at = Column(DateTime, default=datetime.utcnow)
+
+    comments = relationship("YTComment", back_populates="video")
+
+
+class YTComment(Base):
+    """
+    YouTube comments fetched for analysis.
+    """
+    __tablename__ = "yt_comments"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    comment_id = Column(String(50), unique=True, nullable=False, index=True)
+    video_id = Column(String(20), ForeignKey("yt_videos.video_id"), nullable=False, index=True)
+    author = Column(String(200), nullable=True)
+    text = Column(Text, nullable=False)
+    language = Column(String(20), nullable=True)
+    like_count = Column(Integer, default=0)
+    published_at = Column(DateTime, nullable=True)
+
+    # AI analysis fields
+    rti_relevance_score = Column(Float, nullable=True)
+    rti_topics = Column(JSON, nullable=True)  # ["drafting", "appeal", "delay", ...]
+    intent = Column(String(50), nullable=True)  # seeking_help | procedural_question | frustration | general_discussion | irrelevant
+    sentiment = Column(String(20), nullable=True)  # negative | neutral | positive
+
+    # Ethical eligibility
+    eligible_for_reply = Column(Boolean, nullable=True)
+    rejection_reason = Column(String(300), nullable=True)
+
+    is_processed = Column(Boolean, default=False)
+    processed_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    video = relationship("YTVideo", back_populates="comments")
+    drafted_replies = relationship("YTDraftedReply", back_populates="comment")
+
+
+class YTDraftedReply(Base):
+    """
+    AI-drafted replies awaiting human review.
+    """
+    __tablename__ = "yt_drafted_replies"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    comment_id = Column(UUID(as_uuid=True), ForeignKey("yt_comments.id"), nullable=False, index=True)
+    draft_text = Column(Text, nullable=False)
+    ai_confidence = Column(Float, nullable=True)
+    ai_reasoning = Column(Text, nullable=True)
+
+    # Review status
+    status = Column(String(30), default="pending")  # pending | approved | rejected | posted
+    reviewed_by = Column(String(255), nullable=True)
+    reviewed_at = Column(DateTime, nullable=True)
+    edit_text = Column(Text, nullable=True)  # admin-edited version (if changed before approval)
+
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    comment = relationship("YTComment", back_populates="drafted_replies")
+
+
+class YTAuditLog(Base):
+    """
+    Audit trail for all YouTube agent actions.
+    """
+    __tablename__ = "yt_audit_logs"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    action = Column(String(100), nullable=False)  # discover_videos | ingest_comments | analyze | draft_reply | approve | reject | post
+    actor = Column(String(255), nullable=True)  # admin email or "system"
+    details = Column(JSON, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+
+# ══════════════════════════════════════════
+#  Legal Tools Models
+# ══════════════════════════════════════════
+
+
+class LegalNotice(Base):
+    """
+    AI-generated legal notices for citizens.
+    """
+    __tablename__ = "legal_notices"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
+
+    # Notice category
+    notice_type = Column(String(50), nullable=False)  # salary | product | tenant | harassment | contract | other
+
+    # Parties
+    sender_name = Column(String(255), nullable=False)
+    sender_address = Column(Text, nullable=False)
+    recipient_name = Column(String(255), nullable=False)
+    recipient_address = Column(Text, nullable=False)
+    recipient_designation = Column(String(255), nullable=True)
+
+    # Send mode
+    send_mode = Column(String(20), default="self")  # self | lawyer
+
+    # Input
+    facts = Column(Text, nullable=False)
+    language = Column(String(30), default="English")
+    relief_sought = Column(Text, nullable=True)
+    deadline_days = Column(Integer, default=15)
+
+    # AI output
+    generated_notice = Column(Text, nullable=True)
+    legal_grounds = Column(JSON, nullable=True)      # [{law, section, description}, ...]
+    next_steps = Column(JSON, nullable=True)          # ["Step 1", "Step 2", ...]
+    ai_confidence = Column(Float, nullable=True)
+
+    # Filing / delivery
+    filing_method = Column(String(30), nullable=True)  # self | email | lawyer | registered_post
+    recipient_email = Column(String(255), nullable=True)
+    filed_at = Column(DateTime, nullable=True)
+    filing_assistance_requested = Column(Boolean, default=False)
+    filing_assistance_requested_at = Column(DateTime, nullable=True)
+    filing_assistance_notes = Column(Text, nullable=True)
+
+    # Sharing
+    is_shared = Column(Boolean, default=False, nullable=False, server_default="false")
+    share_token = Column(String(64), unique=True, nullable=True, index=True)
+
+    status = Column(String(30), default="draft")  # draft | finalized | sent
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+    user = relationship("User")
+
+
+class LegalQuery(Base):
+    """
+    'What Can I Do Legally?' decision engine queries.
+    """
+    __tablename__ = "legal_queries"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
+
+    # Input
+    query_text = Column(Text, nullable=False)
+    language = Column(String(30), default="English")
+    category = Column(String(50), nullable=True)  # employment | consumer | property | criminal | family | other
+
+    # AI-structured output
+    applicable_laws = Column(JSON, nullable=True)      # [{law, section, title, relevance}, ...]
+    possible_actions = Column(JSON, nullable=True)      # [{action, description, authority, timeline}, ...]
+    risks_and_timelines = Column(JSON, nullable=True)   # [{risk, probability, timeline}, ...]
+    cost_approximation = Column(Text, nullable=True)
+    lawyer_needed = Column(Boolean, nullable=True)
+    lawyer_reason = Column(Text, nullable=True)
+    summary = Column(Text, nullable=True)               # Plain-language summary
+
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    user = relationship("User")
+
+
+class Complaint(Base):
+    """
+    AI-drafted complaints routed to the correct authority.
+    """
+    __tablename__ = "complaints"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
+
+    # Type
+    complaint_type = Column(String(50), nullable=False)  # consumer | banking | telecom | insurance | government | other
+
+    # Complainant
+    complainant_name = Column(String(255), nullable=False)
+    complainant_address = Column(Text, nullable=False)
+    complainant_contact = Column(String(100), nullable=True)
+
+    # Against
+    against_entity = Column(String(255), nullable=False)  # Company/person name
+    against_details = Column(Text, nullable=True)
+
+    # Input
+    facts = Column(Text, nullable=False)
+    language = Column(String(30), default="English")
+    relief_sought = Column(Text, nullable=True)
+
+    # AI output
+    authority_name = Column(String(255), nullable=True)
+    authority_address = Column(Text, nullable=True)
+    authority_type = Column(String(100), nullable=True)  # Consumer Forum, Banking Ombudsman, etc.
+    authority_portal_url = Column(String(500), nullable=True)
+    generated_complaint = Column(Text, nullable=True)
+    escalation_ladder = Column(JSON, nullable=True)  # [{step, authority, action, timeline}, ...]
+    ai_confidence = Column(Float, nullable=True)
+    important_deadlines = Column(Text, nullable=True)
+
+    # Filing / delivery (mirrors LegalNotice)
+    filing_method = Column(String(30), nullable=True)  # self | email | registered_post
+    recipient_email = Column(String(255), nullable=True)
+    filed_at = Column(DateTime, nullable=True)
+    filing_assistance_requested = Column(Boolean, default=False)
+    filing_assistance_requested_at = Column(DateTime, nullable=True)
+    filing_assistance_notes = Column(Text, nullable=True)
+
+    status = Column(String(30), default="draft")  # draft | sent | filed | escalated
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+    user = relationship("User")
+
+
+class LegalTranslation(Base):
+    """
+    Plain-English translations of legal documents.
+    """
+    __tablename__ = "legal_translations"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
+
+    # Input
+    original_text = Column(Text, nullable=False)
+    document_type = Column(String(50), nullable=False)  # court_order | notice | contract | govt_letter | other
+    language = Column(String(30), default="English")
+
+    # AI output
+    plain_explanation = Column(Text, nullable=True)
+    key_obligations = Column(JSON, nullable=True)      # [{obligation, deadline, consequence}, ...]
+    deadlines = Column(JSON, nullable=True)             # [{item, date, importance}, ...]
+    risks_if_ignored = Column(JSON, nullable=True)      # [{risk, severity, explanation}, ...]
+    suggested_actions = Column(JSON, nullable=True)     # [{action, priority, description}, ...]
+    document_summary = Column(Text, nullable=True)      # One-paragraph summary
+
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    user = relationship("User")
+
+
+class GeneratedDocument(Base):
+    """
+    AI-generated legal documents: Rent Agreements, Wills, POA, Affidavits, etc.
+    """
+    __tablename__ = "generated_documents"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
+
+    # Document classification
+    document_type = Column(String(50), nullable=False)
+    # rent_agreement | will | poa_general | poa_special | affidavit |
+    # partnership_deed | promissory_note | gift_deed | nda | employment_offer
+
+    # Parties & context (stored as JSON for flexibility across doc types)
+    parties = Column(JSON, nullable=False)  # {party1: {...}, party2: {...}, ...}
+    document_details = Column(JSON, nullable=False)  # type-specific fields
+
+    # General metadata
+    title = Column(String(500), nullable=True)
+    language = Column(String(30), default="English")
+    state = Column(String(100), nullable=True)  # Indian state (stamp duty varies)
+    city = Column(String(100), nullable=True)
+
+    # AI output
+    generated_text = Column(Text, nullable=True)
+    clauses = Column(JSON, nullable=True)          # [{clause_number, title, text}, ...]
+    legal_notes = Column(JSON, nullable=True)      # [{note, importance}, ...]
+    stamp_duty_info = Column(Text, nullable=True)   # State-specific stamp duty guidance
+    registration_info = Column(Text, nullable=True) # Registration requirements
+    ai_confidence = Column(Float, nullable=True)
+    structured_data = Column(JSON, nullable=True)  # {preamble, party_details, definitions, signatories, ...}
+
+    # Version tracking for regeneration
+    parent_id = Column(UUID(as_uuid=True), ForeignKey("generated_documents.id"), nullable=True)
+    version_number = Column(Integer, default=1)
+    quality_mode = Column(String(30), default="standard")  # quick | standard | professional | premium
+    generation_metadata = Column(JSON, nullable=True)  # {model, tokens_used, temperature, ...}
+
+    status = Column(String(30), default="draft")  # draft | finalized | downloaded
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+    user = relationship("User")
+    parent = relationship("GeneratedDocument", remote_side="GeneratedDocument.id", backref="versions")
+
+
+class FIR(Base):
+    """
+    AI-drafted First Information Reports (FIR) for citizens.
+    """
+    __tablename__ = "firs"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
+
+    # FIR category
+    fir_type = Column(String(50), nullable=False)  # theft | fraud | assault | domestic_violence | cyber_crime | ...
+
+    # Complainant
+    complainant_name = Column(String(255), nullable=False)
+    complainant_address = Column(Text, nullable=False)
+    complainant_contact = Column(String(100), nullable=True)
+    complainant_id_reference = Column(String(50), nullable=True)  # Aadhaar/PAN last 4
+
+    # Accused
+    accused_name = Column(String(255), nullable=True)
+    accused_description = Column(Text, nullable=True)
+
+    # Incident
+    incident_date = Column(String(50), nullable=True)
+    incident_time = Column(String(50), nullable=True)
+    incident_location = Column(Text, nullable=False)
+    incident_state = Column(String(100), nullable=True)
+
+    # Input
+    facts = Column(Text, nullable=False)
+    language = Column(String(30), default="English")
+    witnesses = Column(Text, nullable=True)
+    property_involved = Column(Text, nullable=True)
+    evidence_available = Column(Text, nullable=True)
+
+    # AI output
+    generated_fir = Column(Text, nullable=True)
+    applicable_sections = Column(JSON, nullable=True)       # [{code, section, title, description, is_cognizable, is_bailable}, ...]
+    offence_classification = Column(String(50), nullable=True)  # cognizable_non_bailable | cognizable_bailable | non_cognizable
+    jurisdiction_guidance = Column(Text, nullable=True)
+    filing_steps = Column(JSON, nullable=True)               # ["Step 1", "Step 2", ...]
+    evidence_checklist = Column(JSON, nullable=True)         # ["Item 1", "Item 2", ...]
+    if_police_refuse = Column(Text, nullable=True)
+    online_filing_info = Column(Text, nullable=True)
+    ai_confidence = Column(Float, nullable=True)
+    important_timelines = Column(Text, nullable=True)
+
+    # Sharing
+    is_shared = Column(Boolean, default=False, nullable=False, server_default="false")
+    share_token = Column(String(64), unique=True, nullable=True, index=True)
+
+    # Version tracking for regeneration
+    parent_id = Column(UUID(as_uuid=True), ForeignKey("firs.id"), nullable=True)
+    version_number = Column(Integer, default=1)
+    quality_mode = Column(String(30), default="standard")  # quick | standard | professional | premium
+    generation_metadata = Column(JSON, nullable=True)  # {model, tokens_used, temperature, ...}
+
+    status = Column(String(30), default="draft")  # draft | filed | closed
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+    user = relationship("User")
+    parent = relationship("FIR", remote_side="FIR.id", backref="versions")
+
+    user = relationship("User")

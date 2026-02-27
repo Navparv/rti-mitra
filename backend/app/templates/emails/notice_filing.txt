@@ -1,0 +1,21 @@
+Dear {{ recipient_name }},
+
+Please find enclosed a legal notice issued by {{ sender_name }} for your attention and necessary action.
+
+Notice Reference: {{ notice_id }}
+Sender: {{ sender_name }}
+Notice Type: {{ notice_type }}
+
+---
+{{ notice_content }}
+---
+
+The complete legal notice document is attached as a PDF.
+
+Please treat this matter with utmost urgency and respond within the stipulated time period.
+
+Regards,
+{{ sender_name }}
+
+---
+This notice was generated and dispatched via {{ BRAND_NAME }} ({{ SITE_URL }})

@@ -1,5 +1,5 @@
 """
-RTI Mitra — Authentication Service
+Navparv — Authentication Service
 Handles Google OAuth token verification, JWT issuing, and user upsert logic.
 
 Flow:
@@ -273,7 +273,7 @@ async def get_or_create_test_user(db: AsyncSession, username: str) -> User:
     Get or create a test user for password-based login.
     Temporary — for Razorpay inspection only.
     """
-    email = f"{username}@rti-mitra.test"
+    email = f"{username}@navparv.test"
     result = await db.execute(
         select(User).where(User.email == email)
     )
@@ -319,7 +319,7 @@ def create_access_token(user: User) -> str:
         "is_admin": bool(getattr(user, "is_admin", False)),
         "iat": iat,
         "exp": exp,
-        "iss": "rti-mitra",
+        "iss": "navparv",
     }
     logger.info(f"Issuing JWT for user {user.email} (ID: {user.id}), expires_at={exp}")
     return jwt.encode(payload, settings.JWT_SECRET_KEY, algorithm=settings.JWT_ALGORITHM)

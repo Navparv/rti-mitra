@@ -1,5 +1,5 @@
 """
-RTI Mitra — Admin API Router
+Navparv — Admin API Router
 Supervisory endpoints for platform administration.
 All endpoints require is_admin=True on the authenticated user.
 """
@@ -613,19 +613,276 @@ async def admin_update_single_fee(
 
 
 class AdminFileEmailRequest(BaseModel):
-    """Admin sends RTI via email on behalf of user."""
-    application_number: str
-    pio_email: str
+    """Admin sends document via email on behalf of user."""
+    application_number: str  # For RTI: app number. For complaint/notice: short ID
+    doc_type: str = "rti"  # "rti" | "complaint" | "notice"
+    doc_id: Optional[str] = None  # Full UUID for complaint/notice
+    pio_email: str  # recipient email (PIO for RTI, authority for complaint, recipient for notice)
     cc_self: Optional[bool] = True
 
 
 class AdminSetFilingMethodRequest(BaseModel):
-    """Admin marks how an RTI was filed on user's behalf."""
+    """Admin marks how a document was filed on user's behalf."""
     application_number: str
+    doc_type: str = "rti"  # "rti" | "complaint" | "notice"
+    doc_id: Optional[str] = None  # Full UUID for complaint/notice
     filing_method: str  # self | email | efiling | post
     pio_email: Optional[str] = None
     filed_date: Optional[str] = None  # YYYY-MM-DD
     admin_notes: Optional[str] = None
+
+
+class AdminUpdateDraftRequest(BaseModel):
+    """Admin edits draft content and/or recipient info."""
+    draft_content: Optional[str] = None
+    # Recipient info (PIO for RTI, authority for complaint, recipient for notice)
+    recipient_name: Optional[str] = None
+    recipient_email: Optional[str] = None
+    recipient_address: Optional[str] = None
+    recipient_designation: Optional[str] = None  # Notice only
+    # Extra fields
+    department: Optional[str] = None  # RTI
+    authority_type: Optional[str] = None  # Complaint
+    authority_portal_url: Optional[str] = None  # Complaint
+
+
+@router.get("/filing/{doc_type}/{doc_id}/draft")
+async def admin_get_filing_draft(
+    doc_type: str,
+    doc_id: str,
+    db: AsyncSession = Depends(get_db),
+    admin=Depends(require_admin),
+):
+    """
+    Get the full draft content and editable fields for a filing item.
+    Allows admin to review the draft before sending.
+    """
+    from app.models.rti_models import RTIApplication, Complaint, LegalNotice
+    import uuid as uuid_mod
+
+    if doc_type == "rti":
+        result = await db.execute(
+            select(RTIApplication)
+            .options(selectinload(RTIApplication.user))
+            .where(RTIApplication.application_number == doc_id)
+        )
+        app = result.scalar_one_or_none()
+        if not app:
+            # Try by UUID
+            try:
+                result = await db.execute(
+                    select(RTIApplication)
+                    .options(selectinload(RTIApplication.user))
+                    .where(RTIApplication.id == uuid_mod.UUID(doc_id))
+                )
+                app = result.scalar_one_or_none()
+            except (ValueError, Exception):
+                pass
+        if not app:
+            raise HTTPException(status_code=404, detail="RTI Application not found")
+
+        u = app.user
+        return {
+            "doc_type": "rti",
+            "id": str(app.id),
+            "application_number": app.application_number,
+            "draft_content": app.generated_draft or "",
+            "applicant_name": u.full_name if u else app.applicant_name or "—",
+            "applicant_email": u.email if u else "—",
+            "department": app.department,
+            "state": app.state,
+            "district": app.district,
+            "grievance": app.grievance,
+            "language": app.language.value if app.language and hasattr(app.language, 'value') else app.language,
+            "recipient_name": app.pio_name,
+            "recipient_email": getattr(app, 'pio_email', None),
+            "recipient_address": app.pio_address,
+            "recipient_designation": app.pio_officer_name,
+            "pio_department": app.pio_department,
+            "filing_assistance_notes": app.filing_assistance_notes,
+            "created_at": app.created_at.isoformat() if app.created_at else None,
+        }
+
+    elif doc_type == "complaint":
+        try:
+            doc_uuid = uuid_mod.UUID(doc_id)
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Invalid complaint ID")
+        result = await db.execute(
+            select(Complaint)
+            .options(selectinload(Complaint.user))
+            .where(Complaint.id == doc_uuid)
+        )
+        comp = result.scalar_one_or_none()
+        if not comp:
+            raise HTTPException(status_code=404, detail="Complaint not found")
+
+        u = comp.user
+        return {
+            "doc_type": "complaint",
+            "id": str(comp.id),
+            "application_number": str(comp.id)[:8].upper(),
+            "draft_content": comp.generated_complaint or "",
+            "applicant_name": comp.complainant_name or (u.full_name if u else "—"),
+            "applicant_email": u.email if u else "—",
+            "department": comp.authority_name or comp.authority_type or "—",
+            "complaint_type": comp.complaint_type,
+            "against_entity": comp.against_entity,
+            "against_details": comp.against_details,
+            "facts": comp.facts,
+            "language": comp.language,
+            "recipient_name": comp.authority_name,
+            "recipient_email": comp.recipient_email,
+            "recipient_address": comp.authority_address,
+            "authority_type": comp.authority_type,
+            "authority_portal_url": comp.authority_portal_url,
+            "escalation_ladder": comp.escalation_ladder,
+            "filing_assistance_notes": comp.filing_assistance_notes,
+            "created_at": comp.created_at.isoformat() if comp.created_at else None,
+        }
+
+    elif doc_type == "notice":
+        try:
+            doc_uuid = uuid_mod.UUID(doc_id)
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Invalid notice ID")
+        result = await db.execute(
+            select(LegalNotice)
+            .options(selectinload(LegalNotice.user))
+            .where(LegalNotice.id == doc_uuid)
+        )
+        notice = result.scalar_one_or_none()
+        if not notice:
+            raise HTTPException(status_code=404, detail="Legal notice not found")
+
+        u = notice.user
+        return {
+            "doc_type": "notice",
+            "id": str(notice.id),
+            "application_number": str(notice.id)[:8].upper(),
+            "draft_content": notice.generated_notice or "",
+            "applicant_name": notice.sender_name or (u.full_name if u else "—"),
+            "applicant_email": u.email if u else "—",
+            "notice_type": notice.notice_type,
+            "language": notice.language,
+            "recipient_name": notice.recipient_name,
+            "recipient_email": notice.recipient_email,
+            "recipient_address": notice.recipient_address,
+            "recipient_designation": notice.recipient_designation,
+            "filing_assistance_notes": notice.filing_assistance_notes,
+            "created_at": notice.created_at.isoformat() if notice.created_at else None,
+        }
+
+    else:
+        raise HTTPException(status_code=400, detail=f"Unknown doc_type: {doc_type}")
+
+
+@router.patch("/filing/{doc_type}/{doc_id}/draft")
+async def admin_update_filing_draft(
+    doc_type: str,
+    doc_id: str,
+    req: AdminUpdateDraftRequest,
+    db: AsyncSession = Depends(get_db),
+    admin=Depends(require_admin),
+):
+    """
+    Admin updates draft content and/or recipient info before filing.
+    """
+    from app.models.rti_models import RTIApplication, Complaint, LegalNotice
+    import uuid as uuid_mod
+
+    now = datetime.utcnow()
+
+    if doc_type == "rti":
+        result = await db.execute(
+            select(RTIApplication).where(RTIApplication.application_number == doc_id)
+        )
+        app = result.scalar_one_or_none()
+        if not app:
+            try:
+                result = await db.execute(
+                    select(RTIApplication).where(RTIApplication.id == uuid_mod.UUID(doc_id))
+                )
+                app = result.scalar_one_or_none()
+            except (ValueError, Exception):
+                pass
+        if not app:
+            raise HTTPException(status_code=404, detail="RTI Application not found")
+
+        if req.draft_content is not None:
+            app.generated_draft = req.draft_content
+        if req.recipient_name is not None:
+            app.pio_name = req.recipient_name
+        if req.recipient_email is not None:
+            app.pio_email = req.recipient_email
+        if req.recipient_address is not None:
+            app.pio_address = req.recipient_address
+        if req.recipient_designation is not None:
+            app.pio_officer_name = req.recipient_designation
+        if req.department is not None:
+            app.department = req.department
+        app.updated_at = now
+        await db.commit()
+
+        logger.info("Admin %s updated RTI draft %s", admin.email, app.application_number)
+        return {"success": True, "message": "RTI draft updated"}
+
+    elif doc_type == "complaint":
+        try:
+            doc_uuid = uuid_mod.UUID(doc_id)
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Invalid complaint ID")
+        result = await db.execute(select(Complaint).where(Complaint.id == doc_uuid))
+        comp = result.scalar_one_or_none()
+        if not comp:
+            raise HTTPException(status_code=404, detail="Complaint not found")
+
+        if req.draft_content is not None:
+            comp.generated_complaint = req.draft_content
+        if req.recipient_name is not None:
+            comp.authority_name = req.recipient_name
+        if req.recipient_email is not None:
+            comp.recipient_email = req.recipient_email
+        if req.recipient_address is not None:
+            comp.authority_address = req.recipient_address
+        if req.authority_type is not None:
+            comp.authority_type = req.authority_type
+        if req.authority_portal_url is not None:
+            comp.authority_portal_url = req.authority_portal_url
+        comp.updated_at = now
+        await db.commit()
+
+        logger.info("Admin %s updated complaint draft %s", admin.email, str(comp.id)[:8])
+        return {"success": True, "message": "Complaint draft updated"}
+
+    elif doc_type == "notice":
+        try:
+            doc_uuid = uuid_mod.UUID(doc_id)
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Invalid notice ID")
+        result = await db.execute(select(LegalNotice).where(LegalNotice.id == doc_uuid))
+        notice = result.scalar_one_or_none()
+        if not notice:
+            raise HTTPException(status_code=404, detail="Legal notice not found")
+
+        if req.draft_content is not None:
+            notice.generated_notice = req.draft_content
+        if req.recipient_name is not None:
+            notice.recipient_name = req.recipient_name
+        if req.recipient_email is not None:
+            notice.recipient_email = req.recipient_email
+        if req.recipient_address is not None:
+            notice.recipient_address = req.recipient_address
+        if req.recipient_designation is not None:
+            notice.recipient_designation = req.recipient_designation
+        notice.updated_at = now
+        await db.commit()
+
+        logger.info("Admin %s updated notice draft %s", admin.email, str(notice.id)[:8])
+        return {"success": True, "message": "Legal notice draft updated"}
+
+    else:
+        raise HTTPException(status_code=400, detail=f"Unknown doc_type: {doc_type}")
 
 
 @router.get("/filing/pending")
@@ -633,74 +890,192 @@ async def admin_list_filing_pending(
     page: int = Query(1, ge=1),
     per_page: int = Query(25, ge=1, le=100),
     search: Optional[str] = Query(None),
+    doc_type: Optional[str] = Query(None),  # "rti" | "complaint" | "notice" | None (all)
     db: AsyncSession = Depends(get_db),
     admin=Depends(require_admin),
 ):
     """
     List applications where users have requested filing assistance.
-    Only shows applications where filing_assistance_requested is True.
+    Includes RTI applications, complaints, and legal notices.
     """
-    from app.models.rti_models import RTIApplication, ApplicationStatus as AS, User
+    from app.models.rti_models import RTIApplication, ApplicationStatus as AS, User, Complaint, LegalNotice
     from sqlalchemy.orm import selectinload
-    from sqlalchemy import func, or_
-
-    query = (
-        select(RTIApplication)
-        .options(selectinload(RTIApplication.user))
-        .where(
-            RTIApplication.filing_assistance_requested.is_(True),
-            RTIApplication.generated_draft.isnot(None),
-            RTIApplication.filing_method.is_(None),
-        )
-        .order_by(
-            RTIApplication.filing_assistance_requested_at.desc(),
-        )
-    )
-
-    if search:
-        pattern = f"%{search}%"
-        query = query.where(
-            or_(
-                RTIApplication.application_number.ilike(pattern),
-                RTIApplication.department.ilike(pattern),
-                RTIApplication.grievance.ilike(pattern),
-            )
-        )
-
-    count_q = select(func.count()).select_from(query.subquery())
-    total = (await db.execute(count_q)).scalar() or 0
-
-    result = await db.execute(query.offset((page - 1) * per_page).limit(per_page))
-    apps = result.scalars().all()
+    from sqlalchemy import func, or_, literal_column
 
     items = []
-    for app in apps:
-        u = app.user
-        items.append({
-            "id": str(app.id),
-            "application_number": app.application_number,
-            "applicant_name": u.full_name if u else "—",
-            "applicant_email": u.email if u else "—",
-            "applicant_phone": u.phone if u else None,
-            "department": app.department,
-            "state": app.state,
-            "district": app.district,
-            "status": app.status.value,
-            "language": app.language.value if app.language else None,
-            "pio_name": app.pio_name,
-            "pio_address": app.pio_address,
-            "pio_department": app.pio_department,
-            "service_tier": app.service_tier.value if app.service_tier else None,
-            "grievance_preview": (app.grievance[:120] + "...") if len(app.grievance) > 120 else app.grievance,
-            "has_draft": bool(app.generated_draft),
-            "filing_assistance_requested": bool(app.filing_assistance_requested),
-            "filing_assistance_requested_at": app.filing_assistance_requested_at.isoformat() if app.filing_assistance_requested_at else None,
-            "filing_assistance_notes": app.filing_assistance_notes,
-            "created_at": app.created_at.isoformat() if app.created_at else None,
-        })
+
+    # ── RTI Applications ──
+    if not doc_type or doc_type == "rti":
+        rti_query = (
+            select(RTIApplication)
+            .options(selectinload(RTIApplication.user))
+            .where(
+                RTIApplication.filing_assistance_requested.is_(True),
+                RTIApplication.generated_draft.isnot(None),
+                RTIApplication.filing_method.is_(None),
+            )
+            .order_by(RTIApplication.filing_assistance_requested_at.desc())
+        )
+        if search:
+            pattern = f"%{search}%"
+            rti_query = rti_query.where(
+                or_(
+                    RTIApplication.application_number.ilike(pattern),
+                    RTIApplication.department.ilike(pattern),
+                    RTIApplication.grievance.ilike(pattern),
+                )
+            )
+        rti_result = await db.execute(rti_query)
+        for app in rti_result.scalars().all():
+            u = app.user
+            items.append({
+                "id": str(app.id),
+                "doc_type": "rti",
+                "application_number": app.application_number,
+                "applicant_name": u.full_name if u else "—",
+                "applicant_email": u.email if u else "—",
+                "applicant_phone": u.phone if u else None,
+                "department": app.department,
+                "state": app.state,
+                "district": app.district,
+                "status": app.status.value if hasattr(app.status, 'value') else app.status,
+                "language": app.language.value if app.language and hasattr(app.language, 'value') else app.language,
+                "pio_name": app.pio_name,
+                "pio_address": app.pio_address,
+                "pio_department": app.pio_department,
+                "recipient_label": "PIO",
+                "recipient_name": app.pio_name,
+                "recipient_address": app.pio_address,
+                "recipient_email": getattr(app, 'pio_email', None),
+                "service_tier": app.service_tier.value if app.service_tier and hasattr(app.service_tier, 'value') else None,
+                "grievance_preview": (app.grievance[:120] + "...") if app.grievance and len(app.grievance) > 120 else (app.grievance or ""),
+                "has_draft": bool(app.generated_draft),
+                "filing_assistance_requested": bool(app.filing_assistance_requested),
+                "filing_assistance_requested_at": app.filing_assistance_requested_at.isoformat() if app.filing_assistance_requested_at else None,
+                "filing_assistance_notes": app.filing_assistance_notes,
+                "created_at": app.created_at.isoformat() if app.created_at else None,
+            })
+
+    # ── Complaints ──
+    if not doc_type or doc_type == "complaint":
+        comp_query = (
+            select(Complaint)
+            .options(selectinload(Complaint.user))
+            .where(
+                Complaint.filing_assistance_requested.is_(True),
+                Complaint.generated_complaint.isnot(None),
+                Complaint.filing_method.is_(None),
+            )
+            .order_by(Complaint.filing_assistance_requested_at.desc())
+        )
+        if search:
+            pattern = f"%{search}%"
+            comp_query = comp_query.where(
+                or_(
+                    Complaint.against_entity.ilike(pattern),
+                    Complaint.complaint_type.ilike(pattern),
+                    Complaint.authority_name.ilike(pattern),
+                    Complaint.facts.ilike(pattern),
+                )
+            )
+        comp_result = await db.execute(comp_query)
+        for c in comp_result.scalars().all():
+            u = c.user
+            items.append({
+                "id": str(c.id),
+                "doc_type": "complaint",
+                "application_number": str(c.id)[:8].upper(),
+                "applicant_name": c.complainant_name or (u.full_name if u else "—"),
+                "applicant_email": u.email if u else "—",
+                "applicant_phone": c.complainant_contact or (u.phone if u else None),
+                "department": c.authority_name or c.authority_type or "—",
+                "state": None,
+                "district": None,
+                "status": c.status or "draft",
+                "language": c.language,
+                "pio_name": None,
+                "pio_address": None,
+                "pio_department": None,
+                "recipient_label": "Authority",
+                "recipient_name": c.authority_name,
+                "recipient_address": c.authority_address,
+                "recipient_email": c.recipient_email,
+                "authority_type": c.authority_type,
+                "authority_portal_url": c.authority_portal_url,
+                "against_entity": c.against_entity,
+                "complaint_type": c.complaint_type,
+                "service_tier": None,
+                "grievance_preview": (c.facts[:120] + "...") if c.facts and len(c.facts) > 120 else (c.facts or ""),
+                "has_draft": bool(c.generated_complaint),
+                "filing_assistance_requested": bool(c.filing_assistance_requested),
+                "filing_assistance_requested_at": c.filing_assistance_requested_at.isoformat() if c.filing_assistance_requested_at else None,
+                "filing_assistance_notes": c.filing_assistance_notes,
+                "created_at": c.created_at.isoformat() if c.created_at else None,
+            })
+
+    # ── Legal Notices ──
+    if not doc_type or doc_type == "notice":
+        notice_query = (
+            select(LegalNotice)
+            .options(selectinload(LegalNotice.user))
+            .where(
+                LegalNotice.filing_assistance_requested.is_(True),
+                LegalNotice.generated_notice.isnot(None),
+                LegalNotice.filing_method.is_(None),
+            )
+            .order_by(LegalNotice.filing_assistance_requested_at.desc())
+        )
+        if search:
+            pattern = f"%{search}%"
+            notice_query = notice_query.where(
+                or_(
+                    LegalNotice.recipient_name.ilike(pattern),
+                    LegalNotice.notice_type.ilike(pattern),
+                    LegalNotice.facts.ilike(pattern),
+                )
+            )
+        notice_result = await db.execute(notice_query)
+        for n in notice_result.scalars().all():
+            u = n.user
+            items.append({
+                "id": str(n.id),
+                "doc_type": "notice",
+                "application_number": str(n.id)[:8].upper(),
+                "applicant_name": n.sender_name or (u.full_name if u else "—"),
+                "applicant_email": u.email if u else "—",
+                "applicant_phone": u.phone if u else None,
+                "department": f"To: {n.recipient_name}" if n.recipient_name else "—",
+                "state": None,
+                "district": None,
+                "status": n.status or "draft",
+                "language": n.language,
+                "pio_name": None,
+                "pio_address": None,
+                "pio_department": None,
+                "recipient_label": "Recipient",
+                "recipient_name": n.recipient_name,
+                "recipient_address": n.recipient_address,
+                "recipient_email": n.recipient_email,
+                "notice_type": n.notice_type,
+                "service_tier": None,
+                "grievance_preview": (n.facts[:120] + "...") if n.facts and len(n.facts) > 120 else (n.facts or ""),
+                "has_draft": bool(n.generated_notice),
+                "filing_assistance_requested": bool(n.filing_assistance_requested),
+                "filing_assistance_requested_at": n.filing_assistance_requested_at.isoformat() if n.filing_assistance_requested_at else None,
+                "filing_assistance_notes": n.filing_assistance_notes,
+                "created_at": n.created_at.isoformat() if n.created_at else None,
+            })
+
+    # Sort all items by filing_assistance_requested_at descending
+    items.sort(key=lambda x: x.get("filing_assistance_requested_at") or "", reverse=True)
+
+    # Paginate
+    total = len(items)
+    start = (page - 1) * per_page
+    paginated = items[start:start + per_page]
 
     return {
-        "applications": items,
+        "applications": paginated,
         "pagination": {
             "page": page,
             "per_page": per_page,
@@ -717,83 +1092,201 @@ async def admin_file_via_email(
     admin=Depends(require_admin),
 ):
     """
-    Admin sends RTI via email to PIO on behalf of the user.
-    Generates PDF with user's signature, sends to PIO email, updates status.
+    Admin sends document (RTI / Complaint / Legal Notice) via email on behalf of the user.
+    Generates PDF with user's signature, sends to recipient, updates status.
     """
-    from app.models.rti_models import RTIApplication, ApplicationStatus as AS, FilingMethod, TimelineEvent
-    from app.services.email_service import send_rti_via_email
+    from app.models.rti_models import RTIApplication, ApplicationStatus as AS, FilingMethod, TimelineEvent, Complaint, LegalNotice
+    from app.services.email_service import send_rti_via_email, send_complaint_via_email, send_notice_via_email
     from app.services.pdf_service import generate_pdf
+    import uuid as uuid_mod
 
-    result = await db.execute(
-        select(RTIApplication)
-        .options(selectinload(RTIApplication.user))
-        .where(RTIApplication.application_number == req.application_number)
-    )
-    app = result.scalar_one_or_none()
-    if not app:
-        raise HTTPException(status_code=404, detail="Application not found")
-
-    if not app.generated_draft:
-        raise HTTPException(status_code=400, detail="No draft generated for this application")
-
-    user = app.user
-
-    # Generate PDF
-    pdf_bytes = None
-    try:
-        pdf_bytes = await generate_pdf(
-            app.generated_draft,
-            app.application_number,
-            signature_data=user.signature_data if user else None,
-        )
-    except Exception as e:
-        logger.error(f"PDF generation failed for admin email filing: {e}")
-
-    # Send email
-    email_result = await send_rti_via_email(
-        pio_email=req.pio_email,
-        application_number=app.application_number,
-        draft_content=app.generated_draft,
-        applicant_name=user.full_name if user else "RTI Applicant",
-        applicant_email=user.email if req.cc_self and user else None,
-        pdf_bytes=pdf_bytes,
-        cc_self=req.cc_self and bool(user and user.email),
-    )
-
-    if not email_result["success"]:
-        raise HTTPException(
-            status_code=500,
-            detail=f"Failed to send email: {email_result.get('error', 'Unknown error')}",
-        )
-
-    # Update application
     now = datetime.utcnow()
-    app.filing_method = FilingMethod.EMAIL
-    app.pio_email = req.pio_email
-    app.filed_at = now
-    app.response_deadline = now + timedelta(days=30)
-    if app.status in (AS.DRAFT, AS.GENERATED, AS.PAID):
-        app.status = AS.DISPATCHED
-    app.updated_at = now
 
-    db.add(TimelineEvent(
-        application_id=app.id,
-        event="RTI filed via email (by admin)",
-        description=f"Admin ({admin.email}) emailed RTI to PIO at {req.pio_email}",
-        is_completed=True,
-    ))
+    # ── RTI ──
+    if req.doc_type == "rti":
+        result = await db.execute(
+            select(RTIApplication)
+            .options(selectinload(RTIApplication.user))
+            .where(RTIApplication.application_number == req.application_number)
+        )
+        app = result.scalar_one_or_none()
+        if not app:
+            raise HTTPException(status_code=404, detail="RTI Application not found")
+        if not app.generated_draft:
+            raise HTTPException(status_code=400, detail="No draft generated for this application")
 
-    await db.commit()
+        user = app.user
+        pdf_bytes = None
+        try:
+            pdf_bytes = await generate_pdf(
+                app.generated_draft, app.application_number,
+                signature_data=user.signature_data if user else None,
+                doc_type="rti",
+            )
+        except Exception as e:
+            logger.error(f"PDF generation failed for RTI email filing: {e}")
 
-    logger.info("Admin %s filed %s via email to %s", admin.email, app.application_number, req.pio_email)
+        email_result = await send_rti_via_email(
+            pio_email=req.pio_email,
+            application_number=app.application_number,
+            draft_content=app.generated_draft,
+            applicant_name=user.full_name if user else "RTI Applicant",
+            applicant_email=user.email if req.cc_self and user else None,
+            pdf_bytes=pdf_bytes,
+            cc_self=req.cc_self and bool(user and user.email),
+        )
+        if not email_result["success"]:
+            raise HTTPException(status_code=500, detail=f"Failed to send email: {email_result.get('error', 'Unknown error')}")
 
-    return {
-        "success": True,
-        "message": f"RTI emailed to {req.pio_email} on behalf of {user.full_name if user else 'user'}",
-        "application_number": app.application_number,
-        "filed_at": now.isoformat(),
-        "response_deadline": app.response_deadline.strftime("%Y-%m-%d"),
-    }
+        app.filing_method = FilingMethod.EMAIL
+        app.pio_email = req.pio_email
+        app.filed_at = now
+        app.response_deadline = now + timedelta(days=30)
+        if app.status in (AS.DRAFT, AS.GENERATED, AS.PAID):
+            app.status = AS.DISPATCHED
+        app.updated_at = now
+
+        db.add(TimelineEvent(
+            application_id=app.id,
+            event="RTI filed via email (by admin)",
+            description=f"Admin ({admin.email}) emailed RTI to PIO at {req.pio_email}",
+            is_completed=True,
+        ))
+        await db.commit()
+        logger.info("Admin %s filed RTI %s via email to %s", admin.email, app.application_number, req.pio_email)
+
+        return {
+            "success": True,
+            "message": f"RTI emailed to {req.pio_email} on behalf of {user.full_name if user else 'user'}",
+            "application_number": app.application_number,
+            "filed_at": now.isoformat(),
+            "response_deadline": app.response_deadline.strftime("%Y-%m-%d"),
+        }
+
+    # ── Complaint ──
+    elif req.doc_type == "complaint":
+        doc_uuid = req.doc_id or req.application_number
+        try:
+            doc_uuid_parsed = uuid_mod.UUID(doc_uuid)
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Invalid complaint ID")
+
+        result = await db.execute(
+            select(Complaint)
+            .options(selectinload(Complaint.user))
+            .where(Complaint.id == doc_uuid_parsed)
+        )
+        comp = result.scalar_one_or_none()
+        if not comp:
+            raise HTTPException(status_code=404, detail="Complaint not found")
+        if not comp.generated_complaint:
+            raise HTTPException(status_code=400, detail="No complaint draft generated")
+
+        user = comp.user
+        complaint_ref = str(comp.id)[:8].upper()
+
+        pdf_bytes = None
+        try:
+            pdf_bytes = await generate_pdf(
+                comp.generated_complaint, complaint_ref,
+                signature_data=user.signature_data if user else None,
+                doc_type="complaint",
+            )
+        except Exception as e:
+            logger.error(f"PDF generation failed for complaint email filing: {e}")
+
+        email_result = await send_complaint_via_email(
+            authority_email=req.pio_email,
+            complaint_id=complaint_ref,
+            complaint_content=comp.generated_complaint,
+            complainant_name=comp.complainant_name or (user.full_name if user else "Complainant"),
+            against_entity=comp.against_entity or "—",
+            complaint_type=comp.complaint_type or "General",
+            complainant_email=user.email if req.cc_self and user else None,
+            pdf_bytes=pdf_bytes,
+            cc_self=req.cc_self and bool(user and user.email),
+        )
+        if not email_result["success"]:
+            raise HTTPException(status_code=500, detail=f"Failed to send email: {email_result.get('error', 'Unknown error')}")
+
+        comp.filing_method = "email"
+        comp.recipient_email = req.pio_email
+        comp.filed_at = now
+        comp.status = "sent"
+        comp.updated_at = now
+        await db.commit()
+        logger.info("Admin %s filed complaint %s via email to %s", admin.email, complaint_ref, req.pio_email)
+
+        return {
+            "success": True,
+            "message": f"Complaint emailed to {req.pio_email} on behalf of {comp.complainant_name or 'user'}",
+            "application_number": complaint_ref,
+            "filed_at": now.isoformat(),
+        }
+
+    # ── Legal Notice ──
+    elif req.doc_type == "notice":
+        doc_uuid = req.doc_id or req.application_number
+        try:
+            doc_uuid_parsed = uuid_mod.UUID(doc_uuid)
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Invalid notice ID")
+
+        result = await db.execute(
+            select(LegalNotice)
+            .options(selectinload(LegalNotice.user))
+            .where(LegalNotice.id == doc_uuid_parsed)
+        )
+        notice = result.scalar_one_or_none()
+        if not notice:
+            raise HTTPException(status_code=404, detail="Legal notice not found")
+        if not notice.generated_notice:
+            raise HTTPException(status_code=400, detail="No notice draft generated")
+
+        user = notice.user
+        notice_ref = str(notice.id)[:8].upper()
+
+        pdf_bytes = None
+        try:
+            pdf_bytes = await generate_pdf(
+                notice.generated_notice, notice_ref,
+                signature_data=user.signature_data if user else None,
+                doc_type="legal_notice",
+            )
+        except Exception as e:
+            logger.error(f"PDF generation failed for notice email filing: {e}")
+
+        email_result = await send_notice_via_email(
+            recipient_email=req.pio_email,
+            notice_id=notice_ref,
+            notice_content=notice.generated_notice,
+            sender_name=notice.sender_name or (user.full_name if user else "Sender"),
+            recipient_name=notice.recipient_name or "Recipient",
+            notice_type=notice.notice_type or "Legal Notice",
+            sender_email=user.email if req.cc_self and user else None,
+            pdf_bytes=pdf_bytes,
+            cc_self=req.cc_self and bool(user and user.email),
+        )
+        if not email_result["success"]:
+            raise HTTPException(status_code=500, detail=f"Failed to send email: {email_result.get('error', 'Unknown error')}")
+
+        notice.filing_method = "email"
+        notice.recipient_email = req.pio_email
+        notice.filed_at = now
+        notice.status = "sent"
+        notice.updated_at = now
+        await db.commit()
+        logger.info("Admin %s filed notice %s via email to %s", admin.email, notice_ref, req.pio_email)
+
+        return {
+            "success": True,
+            "message": f"Legal notice emailed to {req.pio_email} on behalf of {notice.sender_name or 'user'}",
+            "application_number": notice_ref,
+            "filed_at": now.isoformat(),
+        }
+
+    else:
+        raise HTTPException(status_code=400, detail=f"Unknown doc_type: {req.doc_type}")
 
 
 @router.post("/filing/set-method")
@@ -803,31 +1296,12 @@ async def admin_set_filing_method(
     admin=Depends(require_admin),
 ):
     """
-    Admin marks an RTI as filed on behalf of user (e.g. admin printed & posted it, or filed on portal).
+    Admin marks a document (RTI / Complaint / Legal Notice) as filed on behalf of user.
     """
-    from app.models.rti_models import RTIApplication, ApplicationStatus as AS, FilingMethod, TimelineEvent
-
-    result = await db.execute(
-        select(RTIApplication).where(RTIApplication.application_number == req.application_number)
-    )
-    app = result.scalar_one_or_none()
-    if not app:
-        raise HTTPException(status_code=404, detail="Application not found")
+    from app.models.rti_models import RTIApplication, ApplicationStatus as AS, FilingMethod, TimelineEvent, Complaint, LegalNotice
+    import uuid as uuid_mod
 
     now = datetime.utcnow()
-    method_map = {
-        "self": FilingMethod.SELF,
-        "email": FilingMethod.EMAIL,
-        "efiling": FilingMethod.EFILING,
-        "post": FilingMethod.POST,
-    }
-    method = method_map.get(req.filing_method)
-    if not method:
-        raise HTTPException(status_code=400, detail=f"Invalid filing method: {req.filing_method}")
-
-    app.filing_method = method
-    if req.pio_email:
-        app.pio_email = req.pio_email
 
     if req.filed_date:
         try:
@@ -837,38 +1311,120 @@ async def admin_set_filing_method(
     else:
         filed = now
 
-    app.filed_at = filed
-    app.response_deadline = filed + timedelta(days=30)
-
-    if app.status in (AS.DRAFT, AS.GENERATED, AS.PAID, AS.PRINTING):
-        app.status = AS.DISPATCHED
-    app.updated_at = now
-
     method_labels = {
         "self": "in person",
-        "email": f"email to {req.pio_email or 'PIO'}",
-        "efiling": "RTI Online Portal (e-filing)",
+        "email": f"email to {req.pio_email or 'recipient'}",
+        "efiling": "online portal (e-filing)",
         "post": "registered post",
     }
 
-    db.add(TimelineEvent(
-        application_id=app.id,
-        event=f"RTI filed by admin via {method_labels.get(req.filing_method, req.filing_method)}",
-        description=f"Filed by admin ({admin.email}) on {filed.strftime('%d %b %Y')}.{' Notes: ' + req.admin_notes if req.admin_notes else ''} Response deadline: {app.response_deadline.strftime('%d %b %Y')}.",
-        is_completed=True,
-    ))
+    # ── RTI ──
+    if req.doc_type == "rti":
+        result = await db.execute(
+            select(RTIApplication).where(RTIApplication.application_number == req.application_number)
+        )
+        app = result.scalar_one_or_none()
+        if not app:
+            raise HTTPException(status_code=404, detail="RTI Application not found")
 
-    await db.commit()
+        method_map = {
+            "self": FilingMethod.SELF, "email": FilingMethod.EMAIL,
+            "efiling": FilingMethod.EFILING, "post": FilingMethod.POST,
+        }
+        method = method_map.get(req.filing_method)
+        if not method:
+            raise HTTPException(status_code=400, detail=f"Invalid filing method: {req.filing_method}")
 
-    logger.info("Admin %s set filing method for %s: %s", admin.email, app.application_number, req.filing_method)
+        app.filing_method = method
+        if req.pio_email:
+            app.pio_email = req.pio_email
+        app.filed_at = filed
+        app.response_deadline = filed + timedelta(days=30)
+        if app.status in (AS.DRAFT, AS.GENERATED, AS.PAID, AS.PRINTING):
+            app.status = AS.DISPATCHED
+        app.updated_at = now
 
-    return {
-        "success": True,
-        "application_number": app.application_number,
-        "filing_method": req.filing_method,
-        "filed_at": filed.isoformat(),
-        "response_deadline": app.response_deadline.strftime("%Y-%m-%d"),
-    }
+        db.add(TimelineEvent(
+            application_id=app.id,
+            event=f"RTI filed by admin via {method_labels.get(req.filing_method, req.filing_method)}",
+            description=f"Filed by admin ({admin.email}) on {filed.strftime('%d %b %Y')}.{' Notes: ' + req.admin_notes if req.admin_notes else ''} Response deadline: {app.response_deadline.strftime('%d %b %Y')}.",
+            is_completed=True,
+        ))
+        await db.commit()
+        logger.info("Admin %s set filing method for RTI %s: %s", admin.email, app.application_number, req.filing_method)
+
+        return {
+            "success": True,
+            "application_number": app.application_number,
+            "filing_method": req.filing_method,
+            "filed_at": filed.isoformat(),
+            "response_deadline": app.response_deadline.strftime("%Y-%m-%d"),
+        }
+
+    # ── Complaint ──
+    elif req.doc_type == "complaint":
+        doc_uuid = req.doc_id or req.application_number
+        try:
+            doc_uuid_parsed = uuid_mod.UUID(doc_uuid)
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Invalid complaint ID")
+
+        result = await db.execute(select(Complaint).where(Complaint.id == doc_uuid_parsed))
+        comp = result.scalar_one_or_none()
+        if not comp:
+            raise HTTPException(status_code=404, detail="Complaint not found")
+
+        comp.filing_method = req.filing_method
+        if req.pio_email:
+            comp.recipient_email = req.pio_email
+        comp.filed_at = filed
+        comp.status = "sent"
+        comp.updated_at = now
+        await db.commit()
+
+        complaint_ref = str(comp.id)[:8].upper()
+        logger.info("Admin %s set filing method for complaint %s: %s", admin.email, complaint_ref, req.filing_method)
+
+        return {
+            "success": True,
+            "application_number": complaint_ref,
+            "filing_method": req.filing_method,
+            "filed_at": filed.isoformat(),
+        }
+
+    # ── Legal Notice ──
+    elif req.doc_type == "notice":
+        doc_uuid = req.doc_id or req.application_number
+        try:
+            doc_uuid_parsed = uuid_mod.UUID(doc_uuid)
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Invalid notice ID")
+
+        result = await db.execute(select(LegalNotice).where(LegalNotice.id == doc_uuid_parsed))
+        notice = result.scalar_one_or_none()
+        if not notice:
+            raise HTTPException(status_code=404, detail="Legal notice not found")
+
+        notice.filing_method = req.filing_method
+        if req.pio_email:
+            notice.recipient_email = req.pio_email
+        notice.filed_at = filed
+        notice.status = "sent"
+        notice.updated_at = now
+        await db.commit()
+
+        notice_ref = str(notice.id)[:8].upper()
+        logger.info("Admin %s set filing method for notice %s: %s", admin.email, notice_ref, req.filing_method)
+
+        return {
+            "success": True,
+            "application_number": notice_ref,
+            "filing_method": req.filing_method,
+            "filed_at": filed.isoformat(),
+        }
+
+    else:
+        raise HTTPException(status_code=400, detail=f"Unknown doc_type: {req.doc_type}")
 
 
 @router.get("/filing/stats")
@@ -876,21 +1432,41 @@ async def admin_filing_stats(
     db: AsyncSession = Depends(get_db),
     admin=Depends(require_admin),
 ):
-    """Quick counts for the filing dashboard."""
-    from app.models.rti_models import RTIApplication, ApplicationStatus as AS, FilingMethod
+    """Quick counts for the filing dashboard — includes RTI, Complaint, and Legal Notice."""
+    from app.models.rti_models import RTIApplication, ApplicationStatus as AS, FilingMethod, Complaint, LegalNotice
     from sqlalchemy import func
 
-    # Pending filing (has draft, no filing_method set)
-    pending = await db.execute(
+    # ── RTI pending ──
+    rti_pending = await db.execute(
         select(func.count()).where(
+            RTIApplication.filing_assistance_requested.is_(True),
             RTIApplication.generated_draft.isnot(None),
             RTIApplication.filing_method.is_(None),
-            RTIApplication.status.in_({AS.DRAFT, AS.GENERATED, AS.PAID, AS.PRINTING}),
         )
     )
-    pending_count = pending.scalar() or 0
+    rti_pending_count = rti_pending.scalar() or 0
 
-    # Filed by admin (admin in timeline description)
+    # ── Complaint pending ──
+    comp_pending = await db.execute(
+        select(func.count()).where(
+            Complaint.filing_assistance_requested.is_(True),
+            Complaint.generated_complaint.isnot(None),
+            Complaint.filing_method.is_(None),
+        )
+    )
+    comp_pending_count = comp_pending.scalar() or 0
+
+    # ── Notice pending ──
+    notice_pending = await db.execute(
+        select(func.count()).where(
+            LegalNotice.filing_assistance_requested.is_(True),
+            LegalNotice.generated_notice.isnot(None),
+            LegalNotice.filing_method.is_(None),
+        )
+    )
+    notice_pending_count = notice_pending.scalar() or 0
+
+    # Filed counts (RTI only — complaints/notices use string filing_method)
     filed_email = await db.execute(
         select(func.count()).where(RTIApplication.filing_method == FilingMethod.EMAIL)
     )
@@ -904,6 +1480,15 @@ async def admin_filing_stats(
         select(func.count()).where(RTIApplication.filing_method == FilingMethod.SELF)
     )
 
+    # Complaints filed
+    comp_filed = await db.execute(
+        select(func.count()).where(Complaint.filing_method.isnot(None))
+    )
+    # Notices filed
+    notice_filed = await db.execute(
+        select(func.count()).where(LegalNotice.filing_method.isnot(None))
+    )
+
     # Overdue (response_deadline past, status not closed/response_received)
     overdue = await db.execute(
         select(func.count()).where(
@@ -914,10 +1499,15 @@ async def admin_filing_stats(
     )
 
     return {
-        "pending_filing": pending_count,
+        "pending_filing": rti_pending_count + comp_pending_count + notice_pending_count,
+        "pending_rti": rti_pending_count,
+        "pending_complaints": comp_pending_count,
+        "pending_notices": notice_pending_count,
         "filed_email": filed_email.scalar() or 0,
         "filed_post": filed_post.scalar() or 0,
         "filed_efiling": filed_efiling.scalar() or 0,
         "filed_self": filed_self.scalar() or 0,
+        "filed_complaints": comp_filed.scalar() or 0,
+        "filed_notices": notice_filed.scalar() or 0,
         "overdue_responses": overdue.scalar() or 0,
     }

@@ -1,5 +1,5 @@
 """
-RTI Mitra — Fee Configuration Service
+Navparv — Fee Configuration Service
 
 Loads all fees from the fee_config DB table with in-memory caching.
 Falls back to hardcoded defaults if the DB table is empty or unavailable.
@@ -39,7 +39,16 @@ DEFAULTS: dict[str, float] = {
     "system.min_topup_inr": 20.00,
     "system.low_balance_threshold": 10.00,
     "system.gateway_fee_percent": 2.00,
-    "system.min_draft_balance": 5.00,
+    "system.min_draft_balance": 10.00,
+    # Legal tools
+    "platform.document_generator": 5.00,
+    "platform.legal_templates": 5.00,
+    "platform.fir_drafting": 2.00,
+    "platform.legal_notice": 1.00,
+    "platform.legal_advisor": 1.00,
+    "platform.complaint": 1.00,
+    "platform.legal_translator": 1.00,
+    "platform.appeal": 1.00,
 }
 
 
@@ -141,6 +150,12 @@ async def get_platform_fees(db: AsyncSession) -> dict[str, float]:
         "draft_generation": all_fees.get("platform.draft_generation", 5.00),
         "pio_ai_search": all_fees.get("platform.pio_ai_search", 2.00),
         "pdf_generation": all_fees.get("platform.pdf_generation", 0.00),
+        "legal_notice": all_fees.get("platform.legal_notice", 1.00),
+        "legal_advisor": all_fees.get("platform.legal_advisor", 1.00),
+        "complaint": all_fees.get("platform.complaint", 1.00),
+        "legal_translator": all_fees.get("platform.legal_translator", 1.00),
+        "document_generator": all_fees.get("platform.document_generator", 5.00),
+        "fir_drafting": all_fees.get("platform.fir_drafting", 2.00),
     }
 
 

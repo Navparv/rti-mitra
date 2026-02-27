@@ -1,5 +1,5 @@
 """
-RTI Mitra — Draft Generation API Router
+Navparv — Draft Generation API Router
 Handles the full AI pipeline for generating RTI applications.
 Requires authentication. Saves drafts to database.
 """
@@ -115,6 +115,14 @@ async def generate_draft(
             pio_department=dept,
             service_tier=ServiceTier.DIGITAL,
             status=ApplicationStatus.GENERATED,
+            # Version tracking
+            version_number=1,
+            quality_mode=request.quality_mode or "standard",
+            generation_metadata={
+                "model": result.token_usage.model if result.token_usage else "unknown",
+                "total_tokens": result.token_usage.total_tokens if result.token_usage else 0,
+                "ai_cost_inr": result.token_usage.ai_cost_inr if result.token_usage else 0,
+            },
         )
         db.add(application)
 
@@ -156,6 +164,12 @@ class DownloadRequest(BaseModel):
     format: str = "pdf"  # pdf | docx | txt
     signature_data: str | None = None  # base64 data URI
     attachments: list[str] | None = None  # list of attachment URLs to include in a zip
+    doc_type: str | None = None  # rti | legal_notice | complaint | legal_advisor | translation
+    remove_disclaimer: bool = False  # remove AI-generated disclaimer from output
+
+
+class DraftRegenerateRequest(BaseModel):
+    quality_mode: str = "standard"
 
 
 @router.post("/download")
@@ -177,7 +191,12 @@ async def download_draft_file(
 
     try:
         if fmt == "pdf":
-            file_bytes = await generate_pdf(content, app_num, signature_data=body.signature_data)
+            file_bytes = await generate_pdf(
+                content, app_num,
+                signature_data=body.signature_data,
+                doc_type=body.doc_type,
+                remove_disclaimer=body.remove_disclaimer,
+            )
             # If attachments provided, package main file + attachments into a ZIP
             if body.attachments:
                 import zipfile, requests, io
@@ -214,7 +233,11 @@ async def download_draft_file(
             )
 
         elif fmt in ("docx", "doc"):
-            file_bytes = await generate_docx(content, app_num)
+            file_bytes = await generate_docx(
+                content, app_num,
+                doc_type=body.doc_type,
+                remove_disclaimer=body.remove_disclaimer,
+            )
             if body.attachments:
                 import zipfile, requests, io
 
@@ -475,3 +498,245 @@ async def delete_draft(
     logger.info(f"Draft {application_number} deleted by user {user.email}")
 
     return {"success": True, "message": "Draft deleted successfully."}
+
+
+@router.get("/{application_number}/versions")
+async def list_draft_versions(
+    application_number: str,
+    db: AsyncSession = Depends(get_db),
+    user=Depends(get_current_user),
+):
+    """
+    Get all versions of an RTI draft (original + all regenerations).
+    """
+    from sqlalchemy import select as sa_select, or_
+
+    # Find the draft
+    result = await db.execute(
+        sa_select(RTIApplication).where(
+            RTIApplication.application_number == application_number,
+            RTIApplication.user_id == user.id,
+        )
+    )
+    app = result.scalar_one_or_none()
+    if not app:
+        raise HTTPException(status_code=404, detail="Application not found")
+
+    # Find the root (parent chain)
+    root_id = app.parent_id if app.parent_id else app.id
+    if app.parent_id:
+        parent_result = await db.execute(
+            sa_select(RTIApplication).where(RTIApplication.id == app.parent_id)
+        )
+        parent = parent_result.scalar_one_or_none()
+        while parent and parent.parent_id:
+            root_id = parent.parent_id
+            parent_result = await db.execute(
+                sa_select(RTIApplication).where(RTIApplication.id == parent.parent_id)
+            )
+            parent = parent_result.scalar_one_or_none()
+        if parent:
+            root_id = parent.id
+
+    # Get all versions
+    versions_result = await db.execute(
+        sa_select(RTIApplication).where(
+            or_(RTIApplication.id == root_id, RTIApplication.parent_id == root_id),
+            RTIApplication.user_id == user.id,
+        )
+    )
+    all_versions = versions_result.scalars().all()
+
+    return {
+        "versions": [
+            {
+                "id": str(v.id),
+                "application_number": v.application_number,
+                "version_number": v.version_number or 1,
+                "quality_mode": v.quality_mode or "standard",
+                "status": v.status.value if v.status else "generated",
+                "created_at": v.created_at.isoformat() if v.created_at else None,
+                "is_current": v.application_number == application_number,
+                "generation_metadata": v.generation_metadata,
+            }
+            for v in sorted(all_versions, key=lambda x: x.version_number or 1)
+        ]
+    }
+
+
+@router.post("/{application_number}/regenerate")
+async def regenerate_draft(
+    application_number: str,
+    body: DraftRegenerateRequest,
+    db: AsyncSession = Depends(get_db),
+    user=Depends(get_current_user),
+):
+    """
+    Regenerate an RTI draft with the same inputs but potentially different quality settings.
+    Creates a new version linked to the original.
+    """
+    from sqlalchemy import select as sa_select, or_
+
+    # Find the original draft
+    result = await db.execute(
+        sa_select(RTIApplication).where(
+            RTIApplication.application_number == application_number,
+            RTIApplication.user_id == user.id,
+        )
+    )
+    original = result.scalar_one_or_none()
+    if not original:
+        raise HTTPException(status_code=404, detail="Application not found")
+
+    # Credit / eligibility check
+    eligibility = await check_user_can_generate(db, user)
+    if not eligibility["allowed"]:
+        raise HTTPException(status_code=402, detail=eligibility["reason"])
+    is_free = eligibility["is_free"]
+
+    # Find root and max version
+    root_id = original.parent_id if original.parent_id else original.id
+    versions_result = await db.execute(
+        sa_select(RTIApplication).where(
+            or_(RTIApplication.id == root_id, RTIApplication.parent_id == root_id)
+        )
+    )
+    all_versions = versions_result.scalars().all()
+    max_version = max((v.version_number or 1) for v in all_versions)
+    new_version_number = max_version + 1
+
+    # Reconstruct DraftRequest from original
+    from app.schemas.rti_schemas import DraftRequest, LanguageEnum
+    lang_to_enum = {
+        Language.ENGLISH: LanguageEnum.ENGLISH,
+        Language.HINDI: LanguageEnum.HINDI,
+        Language.MARATHI: LanguageEnum.MARATHI,
+        Language.GUJARATI: LanguageEnum.GUJARATI,
+        Language.BENGALI: LanguageEnum.BENGALI,
+        Language.TAMIL: LanguageEnum.TAMIL,
+        Language.TELUGU: LanguageEnum.TELUGU,
+        Language.KANNADA: LanguageEnum.KANNADA,
+        Language.MALAYALAM: LanguageEnum.MALAYALAM,
+        Language.ODIA: LanguageEnum.ODIA,
+        Language.ASSAMESE: LanguageEnum.ASSAMESE,
+        Language.PUNJABI: LanguageEnum.PUNJABI,
+    }
+
+    # We need applicant info - get from original record or use placeholder
+    draft_request = DraftRequest(
+        grievance=original.grievance,
+        language=lang_to_enum.get(original.language, LanguageEnum.ENGLISH),
+        department=original.department,
+        location=original.location,
+        state=original.state or "Maharashtra",
+        district=original.district or "",
+        date_range=original.date_range,
+        applicant_name=original.applicant_name or "Applicant",
+        applicant_address=original.applicant_address or "Address",
+        quality_mode=body.quality_mode,
+    )
+
+    try:
+        # Run AI pipeline
+        ai_result = await generate_rti_draft(
+            draft_request,
+            db=db,
+            user_id=user.id,
+        )
+
+        # Deduct credits
+        if not is_free and ai_result.token_usage:
+            total_cost = ai_result.token_usage.total_cost_inr
+            from sqlalchemy import select as sa_select2
+            user_result = await db.execute(sa_select2(User).where(User.id == user.id))
+            db_user = user_result.scalar_one()
+            try:
+                await deduct_credits(
+                    db, db_user,
+                    amount=total_cost,
+                    feature="draft_generation",
+                    description=f"Regenerate {ai_result.application_number} v{new_version_number}: AI ₹{ai_result.token_usage.ai_cost_inr:.2f}",
+                )
+            except ValueError as ve:
+                logger.error(f"Credit deduction failed: {ve}")
+
+        # Increment draft count
+        from sqlalchemy import select as sa_select3
+        user_result = await db.execute(sa_select3(User).where(User.id == user.id))
+        db_user = user_result.scalar_one()
+        db_user.drafts_generated = (db_user.drafts_generated or 0) + 1
+
+        # Save new version
+        dept = original.department
+        lang_map = {"English": Language.ENGLISH, "Hindi": Language.HINDI, "Marathi": Language.MARATHI, "Gujarati": Language.GUJARATI, "Bengali": Language.BENGALI, "Tamil": Language.TAMIL, "Telugu": Language.TELUGU, "Kannada": Language.KANNADA, "Malayalam": Language.MALAYALAM, "Odia": Language.ODIA, "Assamese": Language.ASSAMESE, "Punjabi": Language.PUNJABI}
+
+        new_app = RTIApplication(
+            id=uuid.uuid4(),
+            application_number=ai_result.application_number,
+            user_id=user.id,
+            grievance=original.grievance,
+            language=original.language,
+            department=dept,
+            location=original.location,
+            state=original.state,
+            district=original.district,
+            date_range=original.date_range,
+            generated_draft=ai_result.draft,
+            refined_grievance=ai_result.refined_grievance,
+            intent_classification=ai_result.intent.category,
+            extracted_entities={
+                "department": ai_result.entities.department,
+                "location": ai_result.entities.location,
+                "date_range": ai_result.entities.date_range,
+                "specific_records": ai_result.entities.specific_records,
+                "key_issues": ai_result.entities.key_issues,
+            },
+            pio_name=ai_result.pio_info,
+            pio_address=ai_result.pio_address,
+            pio_department=dept,
+            service_tier=ServiceTier.DIGITAL,
+            status=ApplicationStatus.GENERATED,
+            applicant_name=original.applicant_name,
+            applicant_address=original.applicant_address,
+            # Version tracking
+            parent_id=root_id,
+            version_number=new_version_number,
+            quality_mode=body.quality_mode,
+            generation_metadata={
+                "model": ai_result.token_usage.model if ai_result.token_usage else "unknown",
+                "total_tokens": ai_result.token_usage.total_tokens if ai_result.token_usage else 0,
+                "ai_cost_inr": ai_result.token_usage.ai_cost_inr if ai_result.token_usage else 0,
+            },
+        )
+        db.add(new_app)
+
+        # Add timeline event
+        timeline_event = TimelineEvent(
+            id=uuid.uuid4(),
+            application_id=new_app.id,
+            event=f"Draft regenerated (v{new_version_number})",
+            description=f"RTI draft regenerated with {body.quality_mode} quality",
+            is_completed=True,
+        )
+        db.add(timeline_event)
+        await db.commit()
+
+        logger.info(f"Regenerated draft {ai_result.application_number} v{new_version_number} for user {user.email}")
+
+        # Return the response with version info
+        response_dict = ai_result.model_dump()
+        response_dict["version_number"] = new_version_number
+        response_dict["parent_id"] = str(root_id)
+        response_dict["is_free"] = is_free
+
+        return response_dict
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Draft regeneration failed: {e}")
+        logger.error(traceback.format_exc())
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to regenerate RTI draft. Please try again.",
+        )

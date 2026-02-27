@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Complaint — {{ complaint_id }}{% endblock %}
+{% block body %}
+<h2 style="margin:0 0 8px;color:#1e293b;font-size:20px;">Formal Complaint</h2>
+<p style="margin:0 0 4px;color:#64748b;font-size:14px;">Ref: {{ complaint_id }}</p>
+
+<p style="margin:16px 0 8px;color:#334155;font-size:14px;line-height:1.7;">Respected Sir/Madam,</p>
+<p style="margin:0 0 16px;color:#334155;font-size:14px;line-height:1.7;">
+I am writing to formally submit the following complaint for your kind attention and necessary action.
+</p>
+
+<table width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #e2e8f0;border-radius:10px;overflow:hidden;margin-bottom:20px;">
+  <tr style="background:#f8fafc;"><td style="padding:10px 16px;font-size:13px;font-weight:600;color:#64748b;width:120px;border-bottom:1px solid #e2e8f0;">Reference</td><td style="padding:10px 16px;font-size:14px;color:#1e293b;border-bottom:1px solid #e2e8f0;">{{ complaint_id }}</td></tr>
+  <tr style="background:#fff;"><td style="padding:10px 16px;font-size:13px;font-weight:600;color:#64748b;border-bottom:1px solid #e2e8f0;">Complainant</td><td style="padding:10px 16px;font-size:14px;color:#1e293b;border-bottom:1px solid #e2e8f0;">{{ complainant_name }}</td></tr>
+  <tr style="background:#f8fafc;"><td style="padding:10px 16px;font-size:13px;font-weight:600;color:#64748b;border-bottom:1px solid #e2e8f0;">Against</td><td style="padding:10px 16px;font-size:14px;color:#1e293b;border-bottom:1px solid #e2e8f0;">{{ against_entity }}</td></tr>
+  <tr style="background:#fff;"><td style="padding:10px 16px;font-size:13px;font-weight:600;color:#64748b;">Category</td><td style="padding:10px 16px;font-size:14px;color:#1e293b;">{{ complaint_type }}</td></tr>
+</table>
+
+<div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:16px;margin-bottom:20px;white-space:pre-wrap;font-size:13px;color:#334155;line-height:1.7;">
+{{ complaint_content }}
+</div>
+
+<p style="margin:0 0 8px;color:#334155;font-size:14px;line-height:1.7;">The complete complaint document is attached as a PDF.</p>
+<p style="margin:0 0 16px;color:#334155;font-size:14px;line-height:1.7;">I request you to kindly acknowledge receipt and take appropriate action at the earliest.</p>
+
+<p style="margin:0;color:#1e293b;font-size:14px;">Thanking you,<br/><strong>{{ complainant_name }}</strong></p>
+{% endblock %}
+{% block footer_text %}This complaint was generated and filed via {{ BRAND_NAME }}.{% endblock %}

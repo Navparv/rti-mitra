@@ -15,6 +15,8 @@ from app.models.rti_models import Lawyer, LawyerBooking, User
 from app.schemas.rti_schemas import (
     LawyerCreate,
     LawyerUpdate,
+    LawyerRegister,
+    LawyerSelfUpdate,
     LawyerResponse,
     LawyerListResponse,
     LawyerBookingCreate,
@@ -36,6 +38,9 @@ def _lawyer_to_response(lawyer: Lawyer) -> LawyerResponse:
         phone=lawyer.phone,
         city=lawyer.city,
         state=lawyer.state,
+        address=lawyer.address,
+        bar_council_id=lawyer.bar_council_id,
+        enrollment_year=lawyer.enrollment_year,
         specializations=lawyer.specializations or [],
         experience_years=lawyer.experience_years or 0,
         consultation_fee=lawyer.consultation_fee or 500.0,
@@ -43,6 +48,7 @@ def _lawyer_to_response(lawyer: Lawyer) -> LawyerResponse:
         photo_url=lawyer.photo_url,
         google_maps_link=lawyer.google_maps_link,
         languages=lawyer.languages or [],
+        services=lawyer.services,
         is_verified=lawyer.is_verified or False,
         is_active=lawyer.is_active if lawyer.is_active is not None else True,
         rating=lawyer.rating or 0.0,
@@ -50,6 +56,148 @@ def _lawyer_to_response(lawyer: Lawyer) -> LawyerResponse:
         created_at=lawyer.created_at.isoformat() if lawyer.created_at else None,
         updated_at=lawyer.updated_at.isoformat() if lawyer.updated_at else None,
     )
+
+
+def _make_slug(name: str) -> str:
+    """Generate a URL-safe slug from a name."""
+    import re
+    slug = name.lower().strip()
+    slug = re.sub(r"[^a-z0-9]+", "-", slug).strip("-")
+    return slug
+
+
+# ── Lawyer Self-Service endpoints ──
+# These must be defined BEFORE /{slug} to avoid route conflicts
+
+
+@router.post("/register", response_model=LawyerResponse)
+async def register_as_lawyer(
+    body: LawyerRegister,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """
+    Register the current authenticated user as a lawyer / advocate.
+    Creates a new Lawyer profile linked to the user's account.
+    """
+    # Check if user already has a lawyer profile
+    existing = await db.execute(
+        select(Lawyer).where(Lawyer.user_id == current_user.id)
+    )
+    if existing.scalars().first():
+        raise HTTPException(
+            status_code=400,
+            detail="You already have a lawyer profile. Use /lawyers/me to update it."
+        )
+
+    # Generate unique slug
+    base_slug = _make_slug(body.name)
+    slug = base_slug
+    counter = 1
+    while True:
+        dup = await db.execute(select(Lawyer).where(Lawyer.slug == slug))
+        if not dup.scalars().first():
+            break
+        slug = f"{base_slug}-{counter}"
+        counter += 1
+
+    lawyer = Lawyer(
+        id=uuid4(),
+        user_id=current_user.id,
+        name=body.name,
+        slug=slug,
+        email=current_user.email,
+        phone=body.phone,
+        city=body.city,
+        state=body.state,
+        address=body.address,
+        bar_council_id=body.bar_council_id,
+        enrollment_year=body.enrollment_year,
+        specializations=body.specializations or [],
+        experience_years=body.experience_years,
+        consultation_fee=body.consultation_fee,
+        bio=body.bio,
+        photo_url=body.photo_url or current_user.picture_url,
+        google_maps_link=body.google_maps_link,
+        languages=body.languages or ["English"],
+        services=body.services,
+        is_verified=False,
+        is_active=True,
+    )
+    db.add(lawyer)
+    await db.commit()
+    await db.refresh(lawyer)
+    return _lawyer_to_response(lawyer)
+
+
+@router.get("/me", response_model=LawyerResponse)
+async def get_my_lawyer_profile(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Get the current user's lawyer profile (if any)."""
+    result = await db.execute(
+        select(Lawyer).where(Lawyer.user_id == current_user.id)
+    )
+    lawyer = result.scalars().first()
+    if not lawyer:
+        raise HTTPException(status_code=404, detail="No lawyer profile found. Register first.")
+    return _lawyer_to_response(lawyer)
+
+
+@router.put("/me", response_model=LawyerResponse)
+async def update_my_lawyer_profile(
+    body: LawyerSelfUpdate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Update the current user's lawyer profile."""
+    result = await db.execute(
+        select(Lawyer).where(Lawyer.user_id == current_user.id)
+    )
+    lawyer = result.scalars().first()
+    if not lawyer:
+        raise HTTPException(status_code=404, detail="No lawyer profile found. Register first.")
+
+    update_data = body.model_dump(exclude_unset=True)
+    # Prevent self-verification
+    update_data.pop("is_verified", None)
+    for field, value in update_data.items():
+        setattr(lawyer, field, value)
+    lawyer.updated_at = datetime.utcnow()
+    await db.commit()
+    await db.refresh(lawyer)
+    return _lawyer_to_response(lawyer)
+
+
+@router.put("/me/services")
+async def update_my_services(
+    services: list[dict],
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """
+    Replace / update the services list for the current lawyer.
+    Each service: {name, description, price, duration_minutes}
+    """
+    result = await db.execute(
+        select(Lawyer).where(Lawyer.user_id == current_user.id)
+    )
+    lawyer = result.scalars().first()
+    if not lawyer:
+        raise HTTPException(status_code=404, detail="No lawyer profile found.")
+
+    # Basic validation
+    for i, svc in enumerate(services):
+        if not svc.get("name"):
+            raise HTTPException(status_code=400, detail=f"Service #{i+1} must have a name")
+        if not isinstance(svc.get("price", 0), (int, float)) or svc.get("price", 0) < 0:
+            raise HTTPException(status_code=400, detail=f"Service #{i+1} must have a valid price")
+
+    lawyer.services = services
+    lawyer.updated_at = datetime.utcnow()
+    await db.commit()
+    return {"message": f"Updated {len(services)} services", "services": services}
 
 
 # ── Public endpoints ──
@@ -305,6 +453,9 @@ async def admin_create_lawyer(
         phone=body.phone,
         city=body.city,
         state=body.state,
+        address=body.address,
+        bar_council_id=body.bar_council_id,
+        enrollment_year=body.enrollment_year,
         specializations=body.specializations or [],
         experience_years=body.experience_years,
         consultation_fee=body.consultation_fee,
@@ -312,6 +463,7 @@ async def admin_create_lawyer(
         photo_url=body.photo_url,
         google_maps_link=body.google_maps_link,
         languages=body.languages or [],
+        services=body.services,
         is_verified=body.is_verified,
         is_active=body.is_active,
     )

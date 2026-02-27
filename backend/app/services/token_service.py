@@ -1,14 +1,14 @@
 """
-RTI Mitra — Token Usage Tracking & Credits Service
+Navparv — Token Usage Tracking & Credits Service
 
 Transparent cost tracking for every OpenAI API call.
 Converts token counts to INR cost using LIVE USD/INR exchange rates.
 Users are charged only for what they actually consume.
 
-Pricing philosophy (non-profit / at-cost):
+Pricing philosophy:
   - AI tokens: pass-through at OpenAI rates (converted to INR at live rate)
   - Platform fee: small fixed fee for draft & PIO only (NOT for PDF)
-  - No markup on AI costs — full transparency
+  - Transparent pricing on AI costs
   - First draft is always free
   - Credits system: users top up INR balance, costs deducted per use
 """
@@ -22,6 +22,7 @@ from sqlalchemy import select, func
 
 from app.models.rti_models import TokenUsage, User, CreditTransaction
 from app.services.exchange_service import get_usd_to_inr, FALLBACK_USD_TO_INR
+from app.config import settings
 
 logger = logging.getLogger(__name__)
 
@@ -34,6 +35,7 @@ logger = logging.getLogger(__name__)
 
 TOKEN_PRICING = {
     # model: (input_per_1M_usd, output_per_1M_usd)
+    "gpt-5": (1.25, 10.00),
     "gpt-4o":       (2.50, 10.00),
     "gpt-4o-mini":  (0.15,  0.60),
     "gpt-4-turbo":  (10.00, 30.00),
@@ -43,9 +45,15 @@ TOKEN_PRICING = {
 # Platform fees per operation (in INR)
 # NOTE: PDF generation is FREE — no platform fee
 PLATFORM_FEES = {
-    "draft_generation":  5.00,   # ₹5 — covers 4-step pipeline infra
-    "pio_ai_search":     2.00,   # ₹2 — covers web search infra
-    "pdf_generation":    0.00,   # FREE — no platform fee for PDF
+    "draft_generation":     5.00,   # ₹5 — covers 4-step pipeline infra
+    "pio_ai_search":        2.00,   # ₹2 — covers web search infra
+    "pdf_generation":       0.00,   # FREE — no platform fee for PDF
+    "legal_notice":         1.00,   # ₹1 — legal notice generation
+    "legal_advisor":        1.00,   # ₹1 — legal advisor query
+    "complaint":            1.00,   # ₹1 — complaint generation
+    "legal_translator":     1.00,   # ₹1 — legal document translation
+    "document_generator":   5.00,   # ₹5 — legal document generation
+    "fir_drafting":         2.00,   # ₹2 — FIR drafting
 }
 
 # Physical service costs (in INR)
@@ -347,11 +355,25 @@ async def get_transparent_pricing(db: AsyncSession = None) -> dict:
             "platform_fee_inr": 0.0,
             "estimated_total_inr": "Free",
         },
+        "document_generator": {
+            "description": "AI-powered legal document generation",
+            "typical_tokens": "~3,000–6,000 total",
+            "estimated_ai_cost_inr": f"₹{round(2.5 * rate / 83, 2)}–₹{round(5.0 * rate / 83, 2)}",
+            "platform_fee_inr": platform_fees.get("document_generator", 5.0),
+            "estimated_total_inr": f"₹{round(2.5 * rate / 83 + platform_fees.get('document_generator', 5.0), 2)}–₹{round(5.0 * rate / 83 + platform_fees.get('document_generator', 5.0), 2)}",
+        },
+        "fir_drafting": {
+            "description": "AI-drafted FIR with IPC/BNS sections",
+            "typical_tokens": "~2,000–4,000 total",
+            "estimated_ai_cost_inr": f"₹{round(1.5 * rate / 83, 2)}–₹{round(3.0 * rate / 83, 2)}",
+            "platform_fee_inr": platform_fees.get("fir_drafting", 2.0),
+            "estimated_total_inr": f"₹{round(1.5 * rate / 83 + platform_fees.get('fir_drafting', 2.0), 2)}–₹{round(3.0 * rate / 83 + platform_fees.get('fir_drafting', 2.0), 2)}",
+        },
     }
 
     return {
         "philosophy": (
-            "RTI Mitra is a non-profit platform for public good. "
+            f"{settings.PRODUCT_NAME} is built for public good. "
             "We charge you only what we pay — AI token costs at OpenAI rates "
             "(converted at live exchange rates) plus a small platform fee to keep the servers running. "
             "PDF downloads are always free. No hidden charges. Full transparency."
@@ -438,7 +460,7 @@ async def check_user_can_generate(
         from app.services.fee_service import get_fee
         min_draft_balance = await get_fee(db, "system.min_draft_balance")
     except Exception:
-        min_draft_balance = 5.0
+        min_draft_balance = 10.0
     if balance < min_draft_balance:
         return {
             "allowed": False,
@@ -452,6 +474,70 @@ async def check_user_can_generate(
         "reason": "credits_available",
         "is_free": False,
         "balance": balance,
+    }
+
+
+async def check_legal_tool_can_use(
+    db: AsyncSession,
+    user: User,
+    feature: str,
+) -> dict:
+    """
+    Check if a user can use a legal tool.
+    - First use of each legal tool is FREE.
+    - Subsequent uses require credit balance >= max(platform_fee, min_draft_balance).
+    Returns { "allowed": bool, "reason": str, "is_free": bool, "balance": float, "platform_fee": float }
+    """
+    from app.services.fee_service import get_fee
+
+    # Count previous uses of this specific tool
+    result = await db.execute(
+        select(func.count(TokenUsage.id)).where(
+            TokenUsage.user_id == user.id,
+            TokenUsage.feature == feature,
+        )
+    )
+    usage_count = result.scalar() or 0
+
+    # First use is free
+    if usage_count == 0:
+        return {
+            "allowed": True,
+            "reason": "first_use_free",
+            "is_free": True,
+            "balance": float(user.credit_balance or 0),
+            "platform_fee": 0.0,
+        }
+
+    # Get admin-configurable platform fee for this tool
+    fee_key = f"platform.{feature}"
+    platform_fee = await get_fee(db, fee_key)
+
+    # Get system-wide minimum draft balance
+    try:
+        min_draft_balance = await get_fee(db, "system.min_draft_balance")
+    except Exception:
+        min_draft_balance = 10.0
+
+    # Enforce the higher of platform_fee or min_draft_balance
+    required_balance = max(platform_fee, min_draft_balance)
+
+    balance = float(user.credit_balance or 0)
+    if balance < required_balance:
+        return {
+            "allowed": False,
+            "reason": f"Insufficient credits. Balance: ₹{balance:.2f}. Minimum required: ₹{required_balance:.2f}. Please add credits.",
+            "is_free": False,
+            "balance": balance,
+            "platform_fee": platform_fee,
+        }
+
+    return {
+        "allowed": True,
+        "reason": "credits_available",
+        "is_free": False,
+        "balance": balance,
+        "platform_fee": platform_fee,
     }
 
 

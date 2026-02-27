@@ -1,8 +1,8 @@
 """
-RTI Mitra — Donation Router
+Navparv — Donation Router
 
 Handles donation payments via Razorpay.
-Donations are separate from service payments — they support the non-profit mission.
+Donations are separate from service payments — they support the platform’s mission.
 Supports both authenticated and anonymous donations.
 """
 
@@ -195,7 +195,7 @@ async def verify_donation(
 
         return {
             "success": True,
-            "message": f"Thank you for your generous donation of ₹{donation.amount:.0f}! Your support keeps RTI Mitra running.",
+            "message": f"Thank you for your generous donation of ₹{donation.amount:.0f}! Your support keeps {settings.PRODUCT_NAME} running.",
             "amount": donation.amount,
         }
 

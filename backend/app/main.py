@@ -1,5 +1,5 @@
 """
-RTI Mitra — FastAPI Application Entrypoint
+Navparv — FastAPI Application Entrypoint
 
 This is the main entry point for the backend API.
 Run with: uvicorn app.main:app --reload --port 8000
@@ -11,6 +11,10 @@ import sys
 import time
 import logging
 from pathlib import Path
+
+# FastAPI 0.115+ merges lifespan contexts recursively per router.
+# With 20+ routers the default recursion limit (1000) can be exceeded.
+sys.setrecursionlimit(2000)
 
 # Ensure the backend directory is on sys.path so `app` resolves as a package
 _backend_dir = str(Path(__file__).resolve().parent.parent)
@@ -44,6 +48,21 @@ from app.routers.appeal_router import router as appeal_router
 from app.routers.blog_router import router as blog_router
 from app.routers.lawyer_router import router as lawyer_router
 from app.routers.newsletter_router import router as newsletter_router
+from app.routers.yt_agent_router import router as yt_agent_router
+from app.routers.legal_notice_router import router as legal_notice_router
+from app.routers.legal_advisor_router import router as legal_advisor_router
+from app.routers.complaint_router import router as complaint_router
+from app.routers.legal_translator_router import router as legal_translator_router
+from app.routers.document_generator_router import router as document_generator_router
+from app.routers.fir_router import router as fir_router
+from app.routers.share_router import router as share_router
+from app.routers.case_router import router as case_router
+from app.routers.limitation_router import router as limitation_router
+from app.routers.court_fee_router import router as court_fee_router
+from app.routers.cause_list_router import router as cause_list_router
+from app.routers.legal_templates_router import router as legal_templates_router
+from app.routers.bare_acts_router import router as bare_acts_router
+from app.routers.support_router import router as support_router
 
 
 # ── Lifespan (startup/shutdown) ──
@@ -52,7 +71,7 @@ from app.routers.newsletter_router import router as newsletter_router
 async def lifespan(app: FastAPI):
     """Startup and shutdown logic."""
     # Startup
-    print("🚀 RTI Mitra API starting up...")
+    print(f"🚀 {settings.PRODUCT_NAME} API starting up...")
     print(f"   Environment: {settings.APP_ENV}")
     print(f"   OpenAI Model: {settings.OPENAI_MODEL}")
     print(f"   CORS Origins: {settings.cors_origin_list}")
@@ -62,6 +81,7 @@ async def lifespan(app: FastAPI):
         try:
             # Import all ORM models so Base.metadata knows about them
             import app.models.rti_models  # noqa: F401
+            import app.models.case_models  # noqa: F401
             from app.models.database import init_db
 
             db_host = settings.DATABASE_URL.split('@')[-1].split('/')[0] if '@' in settings.DATABASE_URL else 'unknown'
@@ -81,6 +101,14 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         print(f"   ⚠️  News cache pre-warm failed (non-critical): {e}")
 
+    # Pre-warm the legal news cache
+    try:
+        from app.services.legal_news_service import fetch_legal_news
+        await fetch_legal_news()
+        print("   ✅ Legal news cache pre-warmed")
+    except Exception as e:
+        print(f"   ⚠️  Legal news cache pre-warm failed (non-critical): {e}")
+
     # Start reminder background task (checks once per 24 hours)
     import asyncio
     reminder_task = None
@@ -96,17 +124,16 @@ async def lifespan(app: FastAPI):
     # Shutdown
     if reminder_task:
         reminder_task.cancel()
-    print("👋 RTI Mitra API shutting down...")
+    print(f"👋 {settings.PRODUCT_NAME} API shutting down...")
 
 
 # ── App Factory ──
 
 app = FastAPI(
-    title="RTI Mitra API",
+    title=f"{settings.PRODUCT_NAME} API",
     description=(
-        "AI-powered Legal-Tech platform for filing Right to Information (RTI) "
-        "applications in India. Converts colloquial grievances into legally "
-        "structured RTI applications using GPT-4o."
+        "AI-powered Legal-Tech platform for Indian citizens. "
+        "Tools for RTI filing, complaints, legal notices, and more."
     ),
     version="1.0.0",
     lifespan=lifespan,
@@ -138,7 +165,7 @@ logging.basicConfig(
     format="%(asctime)s  %(levelname)-5s  %(message)s",
     datefmt="%H:%M:%S",
 )
-logger = logging.getLogger("rti-mitra")
+logger = logging.getLogger("navparv")
 
 
 class RequestLoggingMiddleware(BaseHTTPMiddleware):
@@ -189,6 +216,21 @@ app.include_router(appeal_router, prefix="/api/v1")
 app.include_router(blog_router, prefix="/api/v1")
 app.include_router(lawyer_router, prefix="/api/v1")
 app.include_router(newsletter_router, prefix="/api/v1")
+app.include_router(yt_agent_router, prefix="/api/v1")
+app.include_router(legal_notice_router, prefix="/api/v1")
+app.include_router(legal_advisor_router, prefix="/api/v1")
+app.include_router(complaint_router, prefix="/api/v1")
+app.include_router(legal_translator_router, prefix="/api/v1")
+app.include_router(document_generator_router, prefix="/api/v1")
+app.include_router(fir_router, prefix="/api/v1")
+app.include_router(share_router, prefix="/api/v1")
+app.include_router(case_router, prefix="/api/v1")
+app.include_router(limitation_router, prefix="/api/v1")
+app.include_router(court_fee_router, prefix="/api/v1")
+app.include_router(cause_list_router, prefix="/api/v1")
+app.include_router(legal_templates_router, prefix="/api/v1")
+app.include_router(support_router, prefix="/api/v1")
+app.include_router(bare_acts_router, prefix="/api/v1")
 
 
 # ── Root & Health ──
@@ -197,9 +239,9 @@ app.include_router(newsletter_router, prefix="/api/v1")
 async def root():
     """Root endpoint — basic info about the API."""
     return {
-        "name": "RTI Mitra API",
+        "name": f"{settings.PRODUCT_NAME} API",
         "version": "1.0.0",
-        "description": "AI-powered RTI filing platform",
+        "description": "AI-powered legal tech platform",
         "docs": "/docs",
         "endpoints": {
             "draft": "/api/v1/draft/generate",
@@ -235,5 +277,8 @@ if __name__ == "__main__":
         host="0.0.0.0",
         port=8000,
         reload=not settings.is_production,
+        # reload=False,  # Turn off reload to see if it stabilizes
+        # workers=4,     # Multiple workers handle tasks better
+        # timeout_keep_alive=60,
         log_level="info",
     )

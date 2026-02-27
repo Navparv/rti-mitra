@@ -1,5 +1,5 @@
 """
-RTI Mitra — Reminder Background Task
+Navparv — Reminder Background Task
 Checks for applications approaching or past their response deadlines
 and sends reminder emails to users.
 
@@ -144,6 +144,8 @@ async def check_and_send_reminders():
                     db.add(log)
                     if sent:
                         reminders_sent += 1
+
+
 
                 await db.commit()
 

@@ -1,5 +1,5 @@
 """
-RTI Mitra — Font Management Service
+Navparv — Font Management Service
 
 Downloads and registers Noto Sans Devanagari font for PDF generation.
 Falls back to system-installed fonts (Mangal on Windows) if download fails.

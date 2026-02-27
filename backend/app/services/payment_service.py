@@ -1,5 +1,5 @@
 """
-RTI Mitra — Payment Service (Razorpay Integration)
+Navparv — Payment Service (Razorpay Integration)
 Handles order creation, payment verification, and webhook processing.
 
 Pricing is loaded from the fee_config DB table via fee_service.

@@ -110,6 +110,8 @@ def _app_to_summary(app: RTIApplication) -> ApplicationSummary:
         location=app.location,
         state=app.state,
         district=app.district,
+        is_shared=getattr(app, "is_shared", False),
+        share_token=getattr(app, "share_token", None),
     )
 
 

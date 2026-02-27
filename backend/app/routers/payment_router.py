@@ -198,7 +198,7 @@ async def get_pricing(
         "system": {
             "min_topup_inr": fees.get("system.min_topup_inr", 20.0),
             "gateway_fee_percent": fees.get("system.gateway_fee_percent", 2.0),
-            "min_draft_balance": fees.get("system.min_draft_balance", 5.0),
+            "min_draft_balance": fees.get("system.min_draft_balance", 10.0),
         },
         "currency": "INR",
         "payment_methods": ["UPI", "Razorpay", "PhonePe", "Google Pay", "Credit/Debit Card"],

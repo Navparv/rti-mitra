@@ -1,5 +1,5 @@
 """
-RTI Mitra — Admin Service
+Navparv — Admin Service
 Platform analytics, user management, and supervisory operations.
 """
 
@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.rti_models import (
     User, RTIApplication, Payment, TokenUsage,
     CreditTransaction, ApplicationStatus, PaymentStatus,
+    Complaint, LegalNotice,
 )
 from app.services.token_service import PLATFORM_FEES
 from app.services.fee_service import get_platform_fees as get_db_platform_fees
@@ -56,6 +57,16 @@ async def get_platform_overview(db: AsyncSession) -> dict:
     )).scalar() or 0
     drafts_this_week = (await db.execute(
         select(func.count(RTIApplication.id)).where(RTIApplication.created_at >= week_ago)
+    )).scalar() or 0
+
+    # Complaint & Legal Notice counts
+    total_complaints = (await db.execute(select(func.count(Complaint.id)))).scalar() or 0
+    complaints_today = (await db.execute(
+        select(func.count(Complaint.id)).where(Complaint.created_at >= today_start)
+    )).scalar() or 0
+    total_notices = (await db.execute(select(func.count(LegalNotice.id)))).scalar() or 0
+    notices_today = (await db.execute(
+        select(func.count(LegalNotice.id)).where(LegalNotice.created_at >= today_start)
     )).scalar() or 0
 
     # Status breakdown
@@ -120,7 +131,10 @@ async def get_platform_overview(db: AsyncSession) -> dict:
 
     fee_feature_counts = (await db.execute(
         select(TokenUsage.feature, func.count(TokenUsage.id))
-        .where(TokenUsage.feature.in_(["draft_generation", "draft_intent", "draft_entities", "draft_refine", "draft_generate", "pio_ai_search"]))
+        .where(TokenUsage.feature.in_([
+            "draft_generation", "draft_intent", "draft_entities", "draft_refine", "draft_generate",
+            "pio_ai_search", "complaint", "legal_notice", "legal_advisor", "legal_translator",
+        ]))
         .group_by(TokenUsage.feature)
     )).all()
     # draft pipeline steps share one platform fee per request_id;
@@ -129,8 +143,8 @@ async def get_platform_overview(db: AsyncSession) -> dict:
     for feat, cnt in fee_feature_counts:
         if feat == "draft_generate":
             total_platform_fees += cnt * pf.get("draft_generation", 0)
-        elif feat == "pio_ai_search":
-            total_platform_fees += cnt * pf.get("pio_ai_search", 0)
+        elif feat in ("pio_ai_search", "complaint", "legal_notice", "legal_advisor", "legal_translator"):
+            total_platform_fees += cnt * pf.get(feat, 0)
 
     return {
         "users": {
@@ -145,6 +159,10 @@ async def get_platform_overview(db: AsyncSession) -> dict:
             "today": drafts_today,
             "this_week": drafts_this_week,
             "status_breakdown": status_breakdown,
+            "complaints_total": total_complaints,
+            "complaints_today": complaints_today,
+            "notices_total": total_notices,
+            "notices_today": notices_today,
         },
         "revenue": {
             "total_inr": float(total_revenue),

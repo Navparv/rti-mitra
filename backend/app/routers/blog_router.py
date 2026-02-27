@@ -20,6 +20,7 @@ from app.schemas.rti_schemas import (
 )
 from app.routers.auth_router import get_current_user
 from app.routers.admin_router import require_admin
+from app.config import settings
 
 router = APIRouter(prefix="/blog", tags=["Blog"])
 
@@ -271,7 +272,7 @@ async def seed_blog_posts(
             tags=post_data.get("tags", []),
             meta_title=post_data.get("meta_title", post_data["title"][:200]),
             meta_description=post_data.get("meta_description", post_data["excerpt"][:500] if post_data.get("excerpt") else ""),
-            author=post_data.get("author", "RTI Mitra Team"),
+            author=post_data.get("author", f"{settings.PRODUCT_NAME} Team"),
             status="published",
             published_at=datetime.utcnow(),
         )
